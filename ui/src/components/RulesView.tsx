@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FileText, KeyRound, Loader2, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { putSettings, type ApiResult } from '../lib/api';
 import type { EngineSettings } from '../types/controlPlane';
@@ -12,6 +12,9 @@ interface RulesViewProps {
   onSaved: (settings: EngineSettings) => void;
 }
 
+const clampScore = (val: number) =>
+  Number.isFinite(val) ? Math.max(0, Math.min(100, Math.round(val))) : 0;
+
 export default function RulesView({
   settings,
   offline,
@@ -20,20 +23,73 @@ export default function RulesView({
   onOpenTokenLock,
   onSaved,
 }: RulesViewProps) {
-  const [prompt, setPrompt] = useState('');
-  const [minScore, setMinScore] = useState(0);
+  // The form remounts whenever the persisted settings change, so local
+  // state initializes straight from props — no sync-in-effect needed.
+  const formKey = settings
+    ? `${settings.system_prompt}${settings.min_score}`
+    : 'empty';
+
+  return (
+    <div className="h-full flex flex-col min-h-0 p-4 gap-4 overflow-y-auto">
+      <div className="flex items-center gap-2 shrink-0">
+        <SlidersHorizontal className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.75} />
+        <span className="font-sans text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+          Prompt &amp; Threshold Studio
+        </span>
+      </div>
+
+      {authRequired && (
+        <div className="shrink-0 glass-panel rounded-lg px-3 py-2.5 flex items-center justify-between gap-3">
+          <span className="font-sans text-[11px] text-amber-200/90">
+            Authentication required — unlock to view and edit engine settings
+          </span>
+          <button
+            onClick={onOpenTokenLock}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[rgba(141,153,174,0.18)] hover:bg-[rgba(141,153,174,0.26)] border border-[var(--glass-border-hover)] font-sans text-[11px] font-medium text-[var(--text-primary)] transition-colors duration-[120ms] ease-out"
+          >
+            <KeyRound className="w-3 h-3" strokeWidth={1.75} />
+            Unlock
+          </button>
+        </div>
+      )}
+      {offline && (
+        <p className="shrink-0 font-sans text-[11px] text-[var(--text-muted)]">
+          Control Plane API endpoint offline / awaiting backend — showing cached/empty state
+        </p>
+      )}
+      {loading && settings === null && (
+        <p className="shrink-0 flex items-center gap-2 font-sans text-[11px] text-[var(--text-muted)]">
+          <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2} />
+          Loading settings…
+        </p>
+      )}
+
+      <RulesForm
+        key={formKey}
+        settings={settings}
+        offline={offline}
+        authRequired={authRequired}
+        onSaved={onSaved}
+      />
+    </div>
+  );
+}
+
+function RulesForm({
+  settings,
+  offline,
+  authRequired,
+  onSaved,
+}: {
+  settings: EngineSettings | null;
+  offline: boolean;
+  authRequired: boolean;
+  onSaved: (settings: EngineSettings) => void;
+}) {
+  const [prompt, setPrompt] = useState(settings?.system_prompt ?? '');
+  const [minScore, setMinScore] = useState(() => clampScore(Number(settings?.min_score ?? 0)));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-
-  const clampScore = (val: number) =>
-    Number.isFinite(val) ? Math.max(0, Math.min(100, Math.round(val))) : 0;
-
-  useEffect(() => {
-    if (settings) {
-      setPrompt(settings.system_prompt ?? '');
-      setMinScore(clampScore(Number(settings.min_score ?? 0)));
-    }
-  }, [settings]);
 
   const stats = useMemo(() => {
     const chars = prompt.length;
@@ -73,7 +129,7 @@ export default function RulesView({
   const handleReset = () => {
     if (settings) {
       setPrompt(settings.system_prompt ?? '');
-      setMinScore(Number(settings.min_score ?? 0));
+      setMinScore(clampScore(Number(settings.min_score ?? 0)));
       setStatus(null);
     }
   };
@@ -81,40 +137,7 @@ export default function RulesView({
   const disabled = saving || offline || authRequired || !settings || !prompt.trim();
 
   return (
-    <div className="h-full flex flex-col min-h-0 p-4 gap-4 overflow-y-auto">
-      <div className="flex items-center gap-2 shrink-0">
-        <SlidersHorizontal className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.75} />
-        <span className="font-sans text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-          Prompt &amp; Threshold Studio
-        </span>
-      </div>
-
-      {authRequired && (
-        <div className="shrink-0 glass-panel rounded-lg px-3 py-2.5 flex items-center justify-between gap-3">
-          <span className="font-sans text-[11px] text-amber-200/90">
-            Authentication required — unlock to view and edit engine settings
-          </span>
-          <button
-            onClick={onOpenTokenLock}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[rgba(141,153,174,0.18)] hover:bg-[rgba(141,153,174,0.26)] border border-[var(--glass-border-hover)] font-sans text-[11px] font-medium text-[var(--text-primary)] transition-colors duration-[120ms] ease-out"
-          >
-            <KeyRound className="w-3 h-3" strokeWidth={1.75} />
-            Unlock
-          </button>
-        </div>
-      )}
-      {offline && (
-        <p className="shrink-0 font-sans text-[11px] text-[var(--text-muted)]">
-          Control Plane API endpoint offline / awaiting backend — showing cached/empty state
-        </p>
-      )}
-      {loading && settings === null && (
-        <p className="shrink-0 flex items-center gap-2 font-sans text-[11px] text-[var(--text-muted)]">
-          <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2} />
-          Loading settings…
-        </p>
-      )}
-
+    <>
       {/* Prompt editor */}
       <section className="glass-panel rounded-lg p-3 flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between">
@@ -181,9 +204,9 @@ export default function RulesView({
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[rgba(141,153,174,0.18)] hover:bg-[rgba(141,153,174,0.26)] border border-[var(--glass-border-hover)] font-sans text-xs font-medium text-[var(--text-primary)] transition-colors duration-[120ms] ease-out disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {saving ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
+            <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2} />
           ) : (
-            <Save className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <Save className="w-3 h-3" strokeWidth={1.75} />
           )}
           Save Settings
         </button>
@@ -192,7 +215,7 @@ export default function RulesView({
           disabled={!settings || saving}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--glass-border)] font-sans text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:border-[var(--glass-border-hover)] transition-colors duration-[120ms] ease-out disabled:opacity-40"
         >
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
           Reset
         </button>
         {status && (
@@ -205,6 +228,6 @@ export default function RulesView({
           </span>
         )}
       </div>
-    </div>
+    </>
   );
 }

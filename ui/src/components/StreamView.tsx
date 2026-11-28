@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Archive, ArchiveRestore, Copy, ExternalLink, Loader2, RotateCcw, Search, Send, X } from 'lucide-react';
 import { patchLead, type PatchLeadPayload } from '../lib/api';
@@ -278,6 +278,7 @@ export default function StreamView({ leads, conn, onLeadUpdated }: StreamViewPro
               transition={INSPECTOR_MOTION}
             >
               <InspectorContent
+                key={`${activeLead.id}:${activeLead.draft_proposal}`}
                 lead={activeLead}
                 filter={filter}
                 onLeadUpdated={onLeadUpdated}
@@ -315,6 +316,7 @@ export default function StreamView({ leads, conn, onLeadUpdated }: StreamViewPro
               transition={INSPECTOR_MOTION}
             >
               <InspectorContent
+                key={`${activeLead.id}:${activeLead.draft_proposal}`}
                 lead={activeLead}
                 filter={filter}
                 onLeadUpdated={onLeadUpdated}
@@ -354,11 +356,6 @@ function InspectorContent({
   const [pitch, setPitch] = useState(lead.draft_proposal);
   const [busy, setBusy] = useState<'idle' | 'copy' | 'save'>('idle');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-
-  useEffect(() => {
-    setPitch(lead.draft_proposal);
-    setNotice(null);
-  }, [lead.id, lead.draft_proposal]);
 
   const pitchDirty = pitch !== lead.draft_proposal;
 

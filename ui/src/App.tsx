@@ -37,12 +37,12 @@ export default function App() {
   const [sourcesTick, setSourcesTick] = useState(0);
 
   const [sources, setSources] = useState<Source[] | null>(null);
-  const [sourcesLoading, setSourcesLoading] = useState(true);
+  const [sourcesSettledKey, setSourcesSettledKey] = useState<string | null>(null);
   const [sourcesOffline, setSourcesOffline] = useState(false);
   const [sourcesAuthRequired, setSourcesAuthRequired] = useState(false);
 
   const [settings, setSettings] = useState<EngineSettings | null>(null);
-  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsSettledKey, setSettingsSettledKey] = useState<string | null>(null);
   const [settingsOffline, setSettingsOffline] = useState(false);
   const [settingsAuthRequired, setSettingsAuthRequired] = useState(false);
 
@@ -58,9 +58,11 @@ export default function App() {
   }), []);
 
   // Sources hydration — refetches on token change OR local CRUD mutations.
+  // Loading is derived: it is true while the latest request key has not
+  // settled yet, so no synchronous setState is needed inside the effect.
+  const sourcesRequestKey = `${tokenTick}:${sourcesTick}`;
   useEffect(() => {
     let disposed = false;
-    setSourcesLoading(true);
 
     void listSources().then((r) => {
       if (disposed) return;
@@ -77,18 +79,18 @@ export default function App() {
         setSourcesOffline(isOfflineResult(r) || !r.ok);
         setSourcesAuthRequired(false);
       }
-      setSourcesLoading(false);
+      setSourcesSettledKey(sourcesRequestKey);
     });
 
     return () => {
       disposed = true;
     };
-  }, [tokenTick, sourcesTick]);
+  }, [sourcesRequestKey]);
 
   // Settings hydration — refetches only when the token changes.
+  const settingsRequestKey = `settings:${tokenTick}`;
   useEffect(() => {
     let disposed = false;
-    setSettingsLoading(true);
 
     void getSettings().then((r) => {
       if (disposed) return;
@@ -105,13 +107,13 @@ export default function App() {
         setSettingsOffline(isOfflineResult(r) || !r.ok);
         setSettingsAuthRequired(false);
       }
-      setSettingsLoading(false);
+      setSettingsSettledKey(settingsRequestKey);
     });
 
     return () => {
       disposed = true;
     };
-  }, [tokenTick]);
+  }, [settingsRequestKey]);
 
   // WebSocket lead stream — reconnects on token change so ?token= is fresh.
   useEffect(() => {
@@ -175,7 +177,6 @@ export default function App() {
       }
     };
 
-    setConn('connecting');
     connect();
     return () => {
       disposed = true;
@@ -189,7 +190,10 @@ export default function App() {
     setWsNonce((n) => n + 1);
   };
 
-  const bumpToken = () => setTokenTick((t) => t + 1);
+  const bumpToken = () => {
+    setConn('connecting');
+    setTokenTick((t) => t + 1);
+  };
 
   const openTokenLock = () => {
     setTokenReason(undefined);
@@ -210,6 +214,8 @@ export default function App() {
     );
   };
 
+  const sourcesLoading = sourcesSettledKey !== sourcesRequestKey;
+  const settingsLoading = settingsSettledKey !== settingsRequestKey;
   const sourcesCount =
     sourcesOffline || sourcesAuthRequired || sources === null ? null : sources.length;
   const minScore =

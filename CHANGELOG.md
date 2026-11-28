@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Telegram target normalization now accepts `www.t.me/`, `telegram.me/`, `www.telegram.me/`, `t.me/s/` preview URLs and query/trailing-slash variants.
 - Prometheus counters `ovd_tg_empty_media_dropped_total` and `ovd_tg_album_duplicates_dropped_total` track Telegram posts dropped before qualification.
 - Engine container healthcheck on `/healthz` in `docker-compose.yml`.
+- `TG_SESSION_PATH` env var configures the MTProto session file location (default `session.json`).
 - v1.0.0 release smoke-check and soak-test runbook in `docs/runbook*.md`.
 
 ### Changed
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - DLQ admin SQL hardened: `List` clamps `limit` to `1..100`, selected columns are `COALESCE`-guarded against NULLs, and empty result sets serialize as `[]`.
 - `DLQBadge` polling lifecycle cleaned up (no synchronous `setState` in effects, interval/timeout cleanup on unmount, retry button guarded against double-clicks, API errors surfaced in the popover).
+- All `react(set-state-in-effect)` oxlint warnings eliminated in `TokenLockModal`, `RulesView`, `StreamView`, and `App` via keyed remounts and derived loading state — 0 warnings, React Compiler friendly.
 - Media-only Telegram posts (empty text) are dropped before LLM qualification.
 - Album posts sharing `GroupedID` are deduplicated: only the first captioned frame becomes a signal, and empty leading frames no longer reserve the group ID.
 

@@ -26,3 +26,24 @@ func TestLLMConcurrency(t *testing.T) {
 		})
 	}
 }
+
+func TestTGSessionPath(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"unset uses default", "", "session.json"},
+		{"custom path", "/data/tg.session", "/data/tg.session"},
+		{"relative custom path", "state/session.json", "state/session.json"},
+		{"whitespace falls back to default", "   ", "session.json"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TG_SESSION_PATH", tt.value)
+			if got := tgSessionPath(); got != tt.want {
+				t.Errorf("tgSessionPath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
