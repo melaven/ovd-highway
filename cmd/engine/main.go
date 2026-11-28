@@ -54,6 +54,16 @@ func llmConcurrency() int {
 	return n
 }
 
+// tgSessionPath resolves TG_SESSION_PATH: unset or blank falls back to
+// "session.json" in the working directory (where the MTProto session is
+// persisted between restarts).
+func tgSessionPath() string {
+	if p := strings.TrimSpace(os.Getenv("TG_SESSION_PATH")); p != "" {
+		return p
+	}
+	return "session.json"
+}
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("engine terminated", "err", err)
@@ -173,7 +183,7 @@ func run() error {
 		return fmt.Errorf("dlq manager: %w", err)
 	}
 	qualifier.SetFailureHandler(dlqManager)
-	mtprotoSrc := onramp.NewMTProtoSource(apiID, env["TG_API_HASH"], env["TG_PHONE"], "session.json", log)
+	mtprotoSrc := onramp.NewMTProtoSource(apiID, env["TG_API_HASH"], env["TG_PHONE"], tgSessionPath(), log)
 	controlBot, err := onramp.NewControlBot(env["CONTROL_BOT_TOKEN"], adminID, mtprotoSrc, log)
 	if err != nil {
 		return fmt.Errorf("control bot: %w", err)
