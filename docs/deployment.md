@@ -35,6 +35,7 @@ Optional but recommended for production:
 - `/api/v1/dlq` (`GET`) and `/api/v1/dlq/retry` (`POST`) — inspect and manually re-queue dead-lettered signals; surfaced in the dashboard's bottom status bar.
 - `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER` — enable the Reddit connector.
 - `TG_TARGET_CHANNELS` — comma-separated Telegram channels to ingest.
+- `TG_SESSION_PATH` — override the MTProto session file path (default `session.json`); point it at a persistent volume path in Docker.
 - `LOG_LEVEL=debug` — verbose structured logs while troubleshooting.
 
 Never commit `.env`; it is listed in `.gitignore`.
@@ -48,6 +49,18 @@ docker compose logs -f engine
 ```
 
 On first boot the engine creates the schema (`highway_leads`, `sources`, `engine_settings`, `dead_letter_signals`), hydrates enabled sources from the `sources` table, and starts listening on `WS_ADDR` (default `:8080`).
+
+### Native execution (without Docker/WSL-2)
+
+The engine is a single static Go binary — it can run directly on any host with Go 1.27+ (or a prebuilt release binary) as long as PostgreSQL and Redis are reachable:
+
+```bash
+go mod tidy
+go run ./cmd/engine
+# or: go build -o engine ./cmd/engine && ./engine
+```
+
+Point `DATABASE_URL` and `REDIS_URL` at external or cloud instances (e.g. a managed Postgres/Redis); no local services are required. The MTProto session persists to `TG_SESSION_PATH` (default `./session.json`) — keep it on durable storage. All other env vars work identically; see `.env.example`.
 
 ## 3. Verify
 
