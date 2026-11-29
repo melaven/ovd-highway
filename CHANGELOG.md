@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine container healthcheck on `/healthz` in `docker-compose.yml`.
 - `TG_SESSION_PATH` env var configures the MTProto session file location (default `session.json`).
 - v1.0.0 release smoke-check and soak-test runbook in `docs/runbook*.md`.
+- 4-language documentation sync: `TG_SESSION_PATH` and native (no-Docker) execution documented in all `deployment*.md` guides; `observability` guide localized to RU/ES/ZH-CN and linked from all doc indexes.
 
 ### Changed
 
