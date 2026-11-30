@@ -218,7 +218,7 @@ func TestGroupedSeenCacheConcurrent(t *testing.T) {
 	c := newGroupedSeenCache(time.Hour, 4096)
 
 	type result struct {
-		gid int64
+		gid  int64
 		seen bool
 	}
 	results := make(chan result, goroutines*(overlapGids+uniquePerGid))

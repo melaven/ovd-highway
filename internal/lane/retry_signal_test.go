@@ -23,9 +23,9 @@ func (c *staticCompleter) Complete(context.Context, string, string) (string, err
 }
 
 type markerReleaser struct {
-	releaseCalls int
+	releaseCalls  int
 	markSeenCalls int
-	marked       domain.RawSignal
+	marked        domain.RawSignal
 }
 
 func (m *markerReleaser) Release(context.Context, domain.RawSignal) error {
