@@ -35,6 +35,7 @@ cp .env.example .env
 - `/api/v1/dlq` (`GET`) и `/api/v1/dlq/retry` (`POST`) — просмотр и ручной перезапуск сигналов из dead-letter queue; выведены в нижней статус-строке дашборда.
 - `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER` — включить Reddit-коннектор.
 - `TG_TARGET_CHANNELS` — список Telegram-каналов через запятую.
+- `TG_SESSION_PATH` — переопределить путь к файлу MTProto-сессии (по умолчанию `session.json`); в Docker укажите путь на постоянный volume.
 - `LOG_LEVEL=debug` — подробные структурированные логи при диагностике.
 
 Никогда не коммитьте `.env`; он указан в `.gitignore`.
@@ -48,6 +49,18 @@ docker compose logs -f engine
 ```
 
 При первом старте engine создаёт схему (`highway_leads`, `sources`, `engine_settings`, `dead_letter_signals`), загружает включённые источники из таблицы `sources` и начинает слушать `WS_ADDR` (по умолчанию `:8080`).
+
+### Нативный запуск (без Docker/WSL-2)
+
+Engine — один статический Go-бинарник: его можно запустить напрямую на любом хосте с Go 1.27+ (или готовым release-бинарником), если PostgreSQL и Redis доступны по сети:
+
+```bash
+go mod tidy
+go run ./cmd/engine
+# или: go build -o engine ./cmd/engine && ./engine
+```
+
+Укажите `DATABASE_URL` и `REDIS_URL` на внешние или облачные инстансы (например, managed Postgres/Redis) — локальные сервисы не нужны. MTProto-сессия сохраняется в `TG_SESSION_PATH` (по умолчанию `./session.json`) — разместите его на надёжном хранилище. Все остальные переменные работают так же; см. `.env.example`.
 
 ## 3. Проверка
 

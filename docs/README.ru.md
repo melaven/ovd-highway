@@ -32,7 +32,7 @@ OVD HIGHWAY — мультипротокольная система сбора �
 - **Lane** — детерминированный pre-filter, дедупликация в Redis (`SHA-256 SETNX`), LLM-триаж, circuit breaker
 - **Exit** — персистентность в PostgreSQL, WebSocket-трансляция в React telemetry shell, Telegram-алерты и pitch-действия
 
-Полная диаграмма: [`docs/architecture.svg`](./architecture.svg).
+Полная диаграмма: [`docs/architecture.svg`](./architecture.svg). Метрики, логи и probes — в [`docs/observability.ru.md`](./observability.ru.md).
 
 ## Ключевые инженерные решения
 

@@ -9,7 +9,7 @@ English is the canonical language; localized versions are linked where available
 | [architecture.md](./architecture.md) | System design: onramp → lane → exit pipeline, connectors, dedup, DLQ |
 | [deployment.md](./deployment.md) | Running locally, with Docker, and in production |
 | [runbook.md](./runbook.md) | Operational procedures: restarts, DLQ inspection, credential rotation |
-| [observability.md](./observability.md) | Metrics, logs, probes, and alerting guidance |
+| [observability.md](./observability.md) | Metrics, logs, probes, and alerting guidance — [ru](./observability.ru.md) · [es](./observability.es.md) · [zh-CN](./observability.zh-CN.md) |
 
 ## Visuals
 
@@ -23,4 +23,5 @@ English is the canonical language; localized versions are linked where available
 - [简体中文](./README.zh-CN.md)
 
 Localized versions of the core documents (`architecture`, `deployment`,
-`runbook`) follow the same naming pattern, e.g. `architecture.ru.md`.
+`runbook`, `observability`) follow the same naming pattern,
+e.g. `architecture.ru.md`.

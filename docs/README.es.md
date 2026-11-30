@@ -32,7 +32,7 @@ Está diseñado en torno a un **pipeline zero-blocking**: los conectores de inge
 - **Lane** — pre-filter determinista, deduplicación en Redis (`SHA-256 SETNX`), triage con LLM, circuit breaker
 - **Exit** — persistencia en PostgreSQL, broadcast por WebSocket al shell de telemetría React, alertas de Telegram y acciones de pitch
 
-Diagrama completo en [`docs/architecture.svg`](./architecture.svg).
+Diagrama completo en [`docs/architecture.svg`](./architecture.svg). Métricas, logs y probes en [`docs/observability.es.md`](./observability.es.md).
 
 ## Aspectos técnicos destacados
 

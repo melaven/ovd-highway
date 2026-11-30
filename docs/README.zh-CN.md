@@ -32,7 +32,7 @@ OVD HIGHWAY 是一个多协议商机采集与 AI 资格评估引擎，从多个�
 - **Lane（处理层）** — 确定性预过滤、Redis 去重（`SHA-256 SETNX`）、LLM 分诊、熔断器
 - **Exit（输出层）** — PostgreSQL 持久化、WebSocket 广播至 React 遥测界面、Telegram 告警与一键 pitch
 
-完整架构图见 [`docs/architecture.svg`](./architecture.svg)。
+完整架构图见 [`docs/architecture.svg`](./architecture.svg)。指标、日志与探针见 [`docs/observability.zh-CN.md`](./observability.zh-CN.md)。
 
 ## 核心工程亮点
 

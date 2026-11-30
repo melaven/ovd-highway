@@ -35,6 +35,7 @@ cp .env.example .env
 - `/api/v1/dlq`（`GET`）与 `/api/v1/dlq/retry`（`POST`）— 查看并手动重试死信队列中的信号；已显示在仪表盘底部状态栏。
 - `REDDIT_CLIENT_ID`、`REDDIT_CLIENT_SECRET`、`REDDIT_USER` — 启用 Reddit 连接器。
 - `TG_TARGET_CHANNELS` — 逗号分隔的 Telegram 频道列表。
+- `TG_SESSION_PATH` — 自定义 MTProto 会话文件路径（默认 `session.json`）；在 Docker 中请指向持久卷路径。
 - `LOG_LEVEL=debug` — 排障时输出详细结构化日志。
 
 切勿提交 `.env`；它已列入 `.gitignore`。
@@ -48,6 +49,18 @@ docker compose logs -f engine
 ```
 
 首次启动时，引擎会创建 schema（`highway_leads`、`sources`、`engine_settings`、`dead_letter_signals`），从 `sources` 表加载启用的信号源，并开始监听 `WS_ADDR`（默认 `:8080`）。
+
+### 原生运行（不使用 Docker/WSL-2）
+
+引擎是单个静态 Go 二进制文件——只要网络可达 PostgreSQL 和 Redis，即可在任意安装 Go 1.27+ 的主机（或使用预编译的 release 二进制）上直接运行：
+
+```bash
+go mod tidy
+go run ./cmd/engine
+# 或：go build -o engine ./cmd/engine && ./engine
+```
+
+将 `DATABASE_URL` 和 `REDIS_URL` 指向外部或云端实例（例如托管的 Postgres/Redis），无需本地服务。MTProto 会话持久化到 `TG_SESSION_PATH`（默认 `./session.json`）——请将其置于持久化存储上。其余环境变量用法相同；参见 `.env.example`。
 
 ## 3. 验证
 
