@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLLMConcurrency(t *testing.T) {
 	tests := []struct {
@@ -45,5 +48,55 @@ func TestTGSessionPath(t *testing.T) {
 				t.Errorf("tgSessionPath() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRequireEnvAllPresent(t *testing.T) {
+	t.Setenv("TEST_ENV_A", "alpha")
+	t.Setenv("TEST_ENV_B", "beta")
+
+	env, err := requireEnv("TEST_ENV_A", "TEST_ENV_B")
+	if err != nil {
+		t.Fatalf("requireEnv: %v", err)
+	}
+	if env["TEST_ENV_A"] != "alpha" || env["TEST_ENV_B"] != "beta" {
+		t.Fatalf("env = %v", env)
+	}
+}
+
+func TestRequireEnvMissing(t *testing.T) {
+	t.Setenv("TEST_ENV_PRESENT", "yes")
+
+	_, err := requireEnv("TEST_ENV_PRESENT", "TEST_ENV_MISSING_A", "TEST_ENV_MISSING_B")
+	if err == nil {
+		t.Fatal("requireEnv succeeded with missing vars, want error")
+	}
+	if !strings.Contains(err.Error(), "TEST_ENV_MISSING_A") ||
+		!strings.Contains(err.Error(), "TEST_ENV_MISSING_B") {
+		t.Fatalf("error %q does not name missing vars", err)
+	}
+	if strings.Contains(err.Error(), "TEST_ENV_PRESENT") {
+		t.Fatalf("error %q wrongly names a present var", err)
+	}
+}
+
+func TestRequireEnvEmptyValueCountsAsMissing(t *testing.T) {
+	t.Setenv("TEST_ENV_EMPTY", "")
+
+	_, err := requireEnv("TEST_ENV_EMPTY")
+	if err == nil {
+		t.Fatal("requireEnv accepted empty value, want error")
+	}
+}
+
+func TestRequireEnvDuplicateKeys(t *testing.T) {
+	t.Setenv("TEST_ENV_DUP", "value")
+
+	env, err := requireEnv("TEST_ENV_DUP", "TEST_ENV_DUP")
+	if err != nil {
+		t.Fatalf("requireEnv with duplicate key: %v", err)
+	}
+	if env["TEST_ENV_DUP"] != "value" {
+		t.Fatalf("env = %v", env)
 	}
 }
