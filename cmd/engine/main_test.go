@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLLMConcurrency(t *testing.T) {
@@ -98,5 +100,70 @@ func TestRequireEnvDuplicateKeys(t *testing.T) {
 	}
 	if env["TEST_ENV_DUP"] != "value" {
 		t.Fatalf("env = %v", env)
+	}
+}
+
+func TestStageClosesOutputOnReturn(t *testing.T) {
+	out := make(chan int, 4)
+	fn := stage(out, func() error {
+		out <- 1 // stage must not interfere with in-flight sends
+		return nil
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- fn() }()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("stage fn: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stage did not return")
+	}
+
+	// The deferred close must have run: buffered value drains, then closed.
+	if v := <-out; v != 1 {
+		t.Fatalf("out value = %d, want 1", v)
+	}
+	if _, ok := <-out; ok {
+		t.Fatal("out channel still open after stage returned")
+	}
+}
+
+func TestStagePropagatesError(t *testing.T) {
+	out := make(chan int)
+	want := errors.New("pipeline boom")
+	fn := stage(out, func() error { return want })
+
+	if err := fn(); !errors.Is(err, want) {
+		t.Fatalf("stage err = %v, want %v", err, want)
+	}
+	if _, ok := <-out; ok {
+		t.Fatal("out channel still open after error return")
+	}
+}
+
+func TestStageWaitsForFn(t *testing.T) {
+	out := make(chan int)
+	release := make(chan struct{})
+	fn := stage(out, func() error {
+		<-release
+		return nil
+	})
+
+	done := make(chan struct{})
+	go func() { defer close(done); _ = fn() }()
+
+	select {
+	case <-done:
+		t.Fatal("stage returned before fn completed")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stage did not return after fn completed")
 	}
 }
