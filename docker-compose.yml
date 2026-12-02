@@ -28,7 +28,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file: .env
+    # Optional: env vars may also come from the shell environment.
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Compose service hostnames override any localhost values in .env.
       DATABASE_URL: postgres://ovd:ovd@postgres:5432/ovd?sslmode=disable
