@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { KeyRound, Loader2, Pause, Play, Plus, Server, Trash2 } from 'lucide-react';
 import {
@@ -52,6 +52,10 @@ export default function SourcesView({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
+
+  // Pending flash timers must not fire setState after unmount.
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   const flash = (msg: string, isError = false) => {
     if (isError) {
@@ -61,7 +65,8 @@ export default function SourcesView({
       setNotice(msg);
       setError(null);
     }
-    setTimeout(() => {
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => {
       setError((e) => (e === msg ? null : e));
       setNotice((n) => (n === msg ? null : n));
     }, 4000);

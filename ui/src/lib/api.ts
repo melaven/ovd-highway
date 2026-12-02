@@ -32,8 +32,8 @@ export const WS_BASE_URL = defaultWsBaseUrl();
 
 export function getAdminToken(): string | null {
   try {
-    const t = localStorage.getItem(TOKEN_KEY);
-    return t && t.length > 0 ? t : null;
+    const t = localStorage.getItem(TOKEN_KEY)?.trim();
+    return t ? t : null;
   } catch {
     return null;
   }
@@ -64,6 +64,8 @@ export function hasAdminToken(): boolean {
 export function wsUrl(base: string = WS_BASE_URL): string {
   const token = getAdminToken();
   if (!token) return base;
+  // A pre-configured base may already carry credentials; never duplicate them.
+  if (/[?&]token=/.test(base)) return base;
   const sep = base.includes('?') ? '&' : '?';
   return `${base}${sep}token=${encodeURIComponent(token)}`;
 }

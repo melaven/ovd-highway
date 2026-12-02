@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, KeyRound, Loader2, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { putSettings, type ApiResult } from '../lib/api';
 import type { EngineSettings } from '../types/controlPlane';
@@ -90,6 +90,9 @@ function RulesForm({
   const [minScore, setMinScore] = useState(() => clampScore(Number(settings?.min_score ?? 0)));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   const stats = useMemo(() => {
     const chars = prompt.length;
@@ -99,7 +102,11 @@ function RulesForm({
 
   const flash = (kind: 'ok' | 'err', text: string) => {
     setStatus({ kind, text });
-    setTimeout(() => setStatus((s) => (s?.text === text ? null : s)), 5000);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(
+      () => setStatus((s) => (s?.text === text ? null : s)),
+      5000,
+    );
   };
 
   const handleSave = async () => {

@@ -27,6 +27,8 @@ export type ConnState =
   | 'auth_required';
 
 const VIEW_EASE = [0.22, 1, 0.36, 1] as const;
+// Bound the in-memory lead list so long sessions cannot grow it without limit.
+const MAX_LEADS = 500;
 
 export default function App() {
   const [view, setView] = useState<ViewId>('stream');
@@ -147,6 +149,7 @@ export default function App() {
           timer = window.setTimeout(connect, 4000);
         };
         ws.onmessage = (ev) => {
+          if (typeof ev.data !== 'string') return;
           try {
             const msg: unknown = JSON.parse(ev.data);
             if (msg && typeof msg === 'object' && 'type' in msg) {
@@ -159,11 +162,15 @@ export default function App() {
                 setLeads(incoming);
               } else if (typedMsg.type === 'lead' && typedMsg.payload) {
                 const newLead = normalizeIncoming(typedMsg.payload);
-                if (newLead) setLeads((prev) => [newLead, ...prev]);
+                if (newLead) {
+                  setLeads((prev) => [newLead, ...prev].slice(0, MAX_LEADS));
+                }
               }
             } else {
               const newLead = normalizeIncoming(msg);
-              if (newLead) setLeads((prev) => [newLead, ...prev]);
+              if (newLead) {
+                setLeads((prev) => [newLead, ...prev].slice(0, MAX_LEADS));
+              }
             }
           } catch {
             /* malformed frame */
