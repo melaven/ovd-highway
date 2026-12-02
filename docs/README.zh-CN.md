@@ -51,10 +51,12 @@ ovd-highway/
 ├── internal/
 │   ├── onramp/          # 连接器：mtproto、reddit（OAuth2）、hh
 │   ├── lane/            # 处理：去重、prefilter、LLM 分诊
-│   ├── exit/            # 输出：Telegram 机器人、WebSocket 中枢
+│   ├── exit/            # 输出：Telegram 通知器
 │   ├── pipeline/        # prefilter + dlq 包
 │   ├── pkg/breaker/     # 熔断器
 │   ├── store/           # PostgreSQL 持久化（pgx）
+│   ├── controlplane/    # Control Plane REST API（/api/v1/*）
+│   ├── metrics/         # Prometheus 指标
 │   ├── api/             # HTTP/WebSocket API
 │   └── domain/          # 共享类型（RawSignal、QualifiedLead）
 ├── migrations/          # SQL 迁移（dead_letter_signals 等）

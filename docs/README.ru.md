@@ -51,10 +51,12 @@ ovd-highway/
 ├── internal/
 │   ├── onramp/          # Коннекторы: mtproto, reddit (OAuth2), hh
 │   ├── lane/            # Обработка: дедупликация, prefilter, LLM-триаж
-│   ├── exit/            # Выход: Telegram-бот, WebSocket-хаб
+│   ├── exit/            # Выход: Telegram-уведомления
 │   ├── pipeline/        # Пакеты prefilter + dlq
 │   ├── pkg/breaker/     # Circuit breaker
 │   ├── store/           # Персистентность PostgreSQL (pgx)
+│   ├── controlplane/    # Control Plane REST API (/api/v1/*)
+│   ├── metrics/         # Метрики Prometheus
 │   ├── api/             # HTTP/WebSocket API
 │   └── domain/          # Общие типы (RawSignal, QualifiedLead)
 ├── migrations/          # SQL-миграции (dead_letter_signals, ...)
