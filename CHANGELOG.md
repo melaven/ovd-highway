@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Media-only Telegram posts (empty text) are dropped before LLM qualification.
 - Album posts sharing `GroupedID` are deduplicated: only the first captioned frame becomes a signal, and empty leading frames no longer reserve the group ID.
 - `MockSource.Start` now checks `ctx.Err()` before emitting the first canned signal, so a pre-cancelled context can no longer leak a signal through Go `select` randomness.
+- Telegram control-bot commands (`/add`, `/remove`, `/list`) now match case-insensitively, so `/ADD` or `/List` reach the command handler instead of being dropped by the pre-filter regex.
+- `requireEnv` and `filterNonEmpty` now reject whitespace-only values, so `"   "` in `.env` is treated as missing instead of silently passing validation.
+- UI hardening without visual changes: pending flash timers in `SourcesView`/`RulesView` are cleared on unmount, the in-memory lead list is capped at 500 entries, non-string WebSocket frames are ignored, the admin token is trimmed on read, `wsUrl` no longer duplicates a pre-set `token=` param, malformed `/sources` and `/dlq` payloads degrade to an offline state instead of crashing render, flat leads are field-coerced before rendering, and `formatRelativeTime` handles invalid timestamps.
+- `scripts/smoke.ps1` distinguishes request vs. validation failures, reports HTTP status codes, validates `BaseUrl`, asserts `/api/v1/sources` returns a JSON array, and trims parameters.
+- CI parity: frontend job now runs `npm ci` + `npm run lint` before build; backend job gates on `gofmt -l` and `go vet ./...`; `docker-compose.yml` treats `.env` as optional (`required: false`).
+- README package trees (EN/RU/ES/ZH-CN) updated to include `internal/controlplane` and `internal/metrics`; all relative doc links verified.
 
 ## [1.0.0] — 2026-11-23
 
