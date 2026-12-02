@@ -155,7 +155,7 @@ func cleanHHSnippet(snippet string) string {
 func filterNonEmpty(values ...string) []string {
 	filtered := make([]string, 0, len(values))
 	for _, value := range values {
-		if value != "" {
+		if strings.TrimSpace(value) != "" {
 			filtered = append(filtered, value)
 		}
 	}
