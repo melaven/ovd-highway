@@ -111,9 +111,11 @@ func TestControlCommandRe(t *testing.T) {
 		want bool
 	}{
 		{"/add mychannel", true},
-		// The registration regex is case-sensitive: uppercase commands are
-		// dropped before reaching handleUpdate.
-		{"/ADD mychannel", false},
+		// The registration regex is case-insensitive so mixed-case commands
+		// reach handleUpdate (which lowercases the command name itself).
+		{"/ADD mychannel", true},
+		{"/List", true},
+		{"/ReMoVe chan", true},
 		{"/remove mychannel", true},
 		{"/list", true},
 		{"/remove@mybot mychannel", true},

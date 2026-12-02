@@ -12,7 +12,7 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-var controlCommandRe = regexp.MustCompile(`^/(add|remove|list)\b`)
+var controlCommandRe = regexp.MustCompile(`(?i)^/(add|remove|list)\b`)
 
 // ControlBot is an admin-only Telegram bot that manages the MTProto
 // channel whitelist at runtime: /add, /remove, /list.
