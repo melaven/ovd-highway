@@ -135,8 +135,13 @@ export async function apiFetch<T>(
 
 // ---- Sources ----
 
-export function listSources(): Promise<ApiResult<Source[]>> {
-  return apiFetch<Source[]>('/sources');
+export async function listSources(): Promise<ApiResult<Source[]>> {
+  const r = await apiFetch<Source[]>('/sources');
+  // Callers iterate r.data directly — a non-array payload must not reach them.
+  if (r.ok && !Array.isArray(r.data)) {
+    return { ok: false, status: 0, message: 'malformed sources response' };
+  }
+  return r;
 }
 
 export function createSource(
@@ -218,8 +223,12 @@ export interface DLQList {
   items: DLQItem[];
 }
 
-export function listDLQ(): Promise<ApiResult<DLQList>> {
-  return apiFetch<DLQList>('/dlq');
+export async function listDLQ(): Promise<ApiResult<DLQList>> {
+  const r = await apiFetch<DLQList>('/dlq');
+  if (r.ok && (!r.data || !Array.isArray(r.data.items))) {
+    return { ok: false, status: 0, message: 'malformed dlq response' };
+  }
+  return r;
 }
 
 export function retryDLQ(): Promise<ApiResult<{ queued: number }>> {
