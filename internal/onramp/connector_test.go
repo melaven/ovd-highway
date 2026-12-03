@@ -123,14 +123,14 @@ func TestCleanHHSnippet(t *testing.T) {
 }
 
 func TestFilterNonEmpty(t *testing.T) {
-	// Only truly empty strings are dropped; whitespace is preserved.
+	// Empty and whitespace-only strings are dropped.
 	got := filterNonEmpty("a", "", "b")
 	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
 		t.Fatalf("filterNonEmpty = %v, want [a b]", got)
 	}
 	got = filterNonEmpty("a", "  ", "b")
-	if len(got) != 3 {
-		t.Fatalf("filterNonEmpty kept whitespace-only value out: %v", got)
+	if len(got) != 2 {
+		t.Fatalf("filterNonEmpty kept whitespace-only value: %v", got)
 	}
 	if got := filterNonEmpty(); len(got) != 0 {
 		t.Fatalf("filterNonEmpty() = %v, want empty", got)

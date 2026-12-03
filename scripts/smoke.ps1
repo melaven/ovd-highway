@@ -18,7 +18,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$BaseUrl = $BaseUrl.TrimEnd('/')
+$BaseUrl = $BaseUrl.Trim().TrimEnd('/')
+$Token   = $Token.Trim()
+
+if ($BaseUrl -notmatch '^https?://') {
+    Write-Host "FAIL  invalid -BaseUrl '$BaseUrl' (expected http(s)://...)" -ForegroundColor Red
+    exit 1
+}
+
 $script:failures = 0
 
 function Probe([string]$Name, [string]$Path, [string]$BearerToken, [scriptblock]$Validate) {
@@ -27,15 +34,28 @@ function Probe([string]$Name, [string]$Path, [string]$BearerToken, [scriptblock]
         $headers = @{}
         if ($BearerToken) { $headers['Authorization'] = "Bearer $BearerToken" }
         $resp = Invoke-WebRequest -Uri $url -Headers $headers -UseBasicParsing -TimeoutSec 10
-        $ok = & $Validate $resp
-        if ($ok) {
-            Write-Host "PASS  $Name  ($($resp.StatusCode))" -ForegroundColor Green
-        } else {
-            Write-Host "FAIL  $Name  ($($resp.StatusCode)) unexpected response body" -ForegroundColor Red
-            $script:failures++
-        }
     } catch {
-        Write-Host "FAIL  $Name  request error: $($_.Exception.Message)" -ForegroundColor Red
+        $status = ''
+        if ($_.Exception.Response) {
+            try { $status = " (HTTP $([int]$_.Exception.Response.StatusCode))" } catch { }
+        }
+        Write-Host "FAIL  $Name  request error$status`: $($_.Exception.Message)" -ForegroundColor Red
+        $script:failures++
+        return
+    }
+
+    try {
+        $ok = & $Validate $resp
+    } catch {
+        Write-Host "FAIL  $Name  invalid response body: $($_.Exception.Message)" -ForegroundColor Red
+        $script:failures++
+        return
+    }
+
+    if ($ok) {
+        Write-Host "PASS  $Name  ($($resp.StatusCode))" -ForegroundColor Green
+    } else {
+        Write-Host "FAIL  $Name  ($($resp.StatusCode)) unexpected response body" -ForegroundColor Red
         $script:failures++
     }
 }
@@ -62,14 +82,15 @@ Probe 'metrics' '/metrics' '' {
 if ($Token) {
     Probe 'api/v1/sources (bearer)' '/api/v1/sources' $Token {
         param($r)
-        return ($null -ne $r.Content)
+        $body = $r.Content | ConvertFrom-Json
+        return ($body -is [System.Array])
     }
 } else {
     Write-Host "SKIP  api/v1/sources - no ADMIN_API_TOKEN provided" -ForegroundColor Yellow
 }
 
 if ($script:failures -gt 0) {
-    Write-Host "" 
+    Write-Host ""
     Write-Host "$($script:failures) probe(s) failed." -ForegroundColor Red
     exit 1
 }

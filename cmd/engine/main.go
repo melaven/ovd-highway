@@ -380,7 +380,7 @@ func requireEnv(keys ...string) (map[string]string, error) {
 	env := make(map[string]string, len(keys))
 	var missing []string
 	for _, k := range keys {
-		v := os.Getenv(k)
+		v := strings.TrimSpace(os.Getenv(k))
 		if v == "" {
 			missing = append(missing, k)
 			continue

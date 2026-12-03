@@ -91,6 +91,27 @@ func TestRequireEnvEmptyValueCountsAsMissing(t *testing.T) {
 	}
 }
 
+func TestRequireEnvWhitespaceOnlyCountsAsMissing(t *testing.T) {
+	t.Setenv("TEST_ENV_WS", "   \t  ")
+
+	_, err := requireEnv("TEST_ENV_WS")
+	if err == nil {
+		t.Fatal("requireEnv accepted whitespace-only value, want error")
+	}
+}
+
+func TestRequireEnvTrimsSurroundingWhitespace(t *testing.T) {
+	t.Setenv("TEST_ENV_PADDED", "  padded-value  ")
+
+	env, err := requireEnv("TEST_ENV_PADDED")
+	if err != nil {
+		t.Fatalf("requireEnv: %v", err)
+	}
+	if env["TEST_ENV_PADDED"] != "padded-value" {
+		t.Fatalf("env value = %q, want trimmed %q", env["TEST_ENV_PADDED"], "padded-value")
+	}
+}
+
 func TestRequireEnvDuplicateKeys(t *testing.T) {
 	t.Setenv("TEST_ENV_DUP", "value")
 

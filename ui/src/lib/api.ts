@@ -32,8 +32,8 @@ export const WS_BASE_URL = defaultWsBaseUrl();
 
 export function getAdminToken(): string | null {
   try {
-    const t = localStorage.getItem(TOKEN_KEY);
-    return t && t.length > 0 ? t : null;
+    const t = localStorage.getItem(TOKEN_KEY)?.trim();
+    return t ? t : null;
   } catch {
     return null;
   }
@@ -64,6 +64,8 @@ export function hasAdminToken(): boolean {
 export function wsUrl(base: string = WS_BASE_URL): string {
   const token = getAdminToken();
   if (!token) return base;
+  // A pre-configured base may already carry credentials; never duplicate them.
+  if (/[?&]token=/.test(base)) return base;
   const sep = base.includes('?') ? '&' : '?';
   return `${base}${sep}token=${encodeURIComponent(token)}`;
 }
@@ -133,8 +135,13 @@ export async function apiFetch<T>(
 
 // ---- Sources ----
 
-export function listSources(): Promise<ApiResult<Source[]>> {
-  return apiFetch<Source[]>('/sources');
+export async function listSources(): Promise<ApiResult<Source[]>> {
+  const r = await apiFetch<Source[]>('/sources');
+  // Callers iterate r.data directly — a non-array payload must not reach them.
+  if (r.ok && !Array.isArray(r.data)) {
+    return { ok: false, status: 0, message: 'malformed sources response' };
+  }
+  return r;
 }
 
 export function createSource(
@@ -216,8 +223,12 @@ export interface DLQList {
   items: DLQItem[];
 }
 
-export function listDLQ(): Promise<ApiResult<DLQList>> {
-  return apiFetch<DLQList>('/dlq');
+export async function listDLQ(): Promise<ApiResult<DLQList>> {
+  const r = await apiFetch<DLQList>('/dlq');
+  if (r.ok && (!r.data || !Array.isArray(r.data.items))) {
+    return { ok: false, status: 0, message: 'malformed dlq response' };
+  }
+  return r;
 }
 
 export function retryDLQ(): Promise<ApiResult<{ queued: number }>> {

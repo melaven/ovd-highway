@@ -27,6 +27,18 @@ jobs:
       - name: Verify go.mod/go.sum are clean
         run: git diff --exit-code go.mod go.sum
 
+      - name: Check formatting
+        run: |
+          out="$(gofmt -l cmd internal)"
+          if [ -n "$out" ]; then
+            echo "gofmt violations:" >&2
+            echo "$out" >&2
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
       - name: Run tests with race detector
         run: go test -race ./...
 
@@ -67,7 +79,10 @@ jobs:
           cache-dependency-path: ui/package-lock.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Build
         run: npm run build

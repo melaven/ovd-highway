@@ -3,6 +3,7 @@
 export function formatRelativeTime(isoTimestamp: string): string {
   const now = new Date();
   const then = new Date(isoTimestamp);
+  if (Number.isNaN(then.getTime())) return isoTimestamp || '—';
   const diffMs = now.getTime() - then.getTime();
   const diffSecs = Math.floor(diffMs / 1000);
   const diffMins = Math.floor(diffSecs / 60);
@@ -17,12 +18,6 @@ export function formatRelativeTime(isoTimestamp: string): string {
     minute: '2-digit',
     hour12: false 
   });
-}
-
-export function getScoreTier(score: number): 'high' | 'medium' | 'low' {
-  if (score >= 8) return 'high';
-  if (score >= 5) return 'medium';
-  return 'low';
 }
 
 export type LeadSource = 'MTPROTO' | 'HABR' | 'WEB' | 'REDDIT' | 'HH';

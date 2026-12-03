@@ -101,9 +101,34 @@ export function normalizeRawLead(raw: RawQualifiedLead): QualifiedLead {
   };
 }
 
+// Flat leads bypass normalizeRawLead, but the wire payload is still
+// untrusted: coerce every field the UI dereferences (tech_stack.map/join,
+// score arithmetic, status badges) so a malformed frame cannot crash render.
+function normalizeFlatLead(msg: QualifiedLead): QualifiedLead {
+  return {
+    ...msg,
+    id: String(msg.id ?? ''),
+    source: String(msg.source ?? ''),
+    origin_name: String(msg.origin_name ?? ''),
+    title: String(msg.title ?? ''),
+    body: String(msg.body ?? ''),
+    author_url: String(msg.author_url ?? ''),
+    post_url: String(msg.post_url ?? ''),
+    budget: String(msg.budget ?? ''),
+    captured_at: String(msg.captured_at ?? ''),
+    score: Number.isFinite(msg.score) ? msg.score : 0,
+    is_relevant: Boolean(msg.is_relevant),
+    tech_stack: Array.isArray(msg.tech_stack) ? msg.tech_stack.map(String) : [],
+    pain_summary: String(msg.pain_summary ?? ''),
+    draft_proposal: String(msg.draft_proposal ?? ''),
+    job_type: String(msg.job_type ?? ''),
+    status: normalizeLeadStatus(msg.status),
+  };
+}
+
 export function normalizeIncoming(msg: unknown): QualifiedLead | null {
   if (isFlatLead(msg)) {
-    return { ...msg, status: normalizeLeadStatus(msg.status) };
+    return normalizeFlatLead(msg);
   }
   if (isRawLead(msg)) return normalizeRawLead(msg);
   return null;
