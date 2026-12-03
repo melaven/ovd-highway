@@ -1,0 +1,19 @@
+# Default: let Git decide text/binary, normalize to LF in the repository.
+* text=auto eol=lf
+
+# Explicit LF for source, config, docs, and shell assets.
+*.go        text eol=lf
+*.mod       text eol=lf
+go.mod      text eol=lf
+go.sum      text eol=lf
+*.ts        text eol=lf
+*.tsx       text eol=lf
+*.md        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+Makefile    text eol=lf
+
+# Windows PowerShell scripts keep CRLF.
+*.ps1       text eol=crlf

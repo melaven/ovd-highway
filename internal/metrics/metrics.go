@@ -19,8 +19,8 @@ type Registry struct {
 	dlqResolved         atomic.Uint64
 	dlqStoreErrors      atomic.Uint64
 
-	tgEmptyMediaDropped  atomic.Uint64
-	tgAlbumDupDropped    atomic.Uint64
+	tgEmptyMediaDropped atomic.Uint64
+	tgAlbumDupDropped   atomic.Uint64
 }
 
 func NewRegistry() *Registry {

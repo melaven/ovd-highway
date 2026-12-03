@@ -12,11 +12,11 @@ import (
 )
 
 type fakeFailureHandler struct {
-	calls    int
-	source   string
-	payload  []byte
-	dedupe   string
-	reason   string
+	calls   int
+	source  string
+	payload []byte
+	dedupe  string
+	reason  string
 }
 
 func (f *fakeFailureHandler) HandleLLMFailure(_ context.Context, source string, payload []byte, dedupeKey, errReason string) error {
