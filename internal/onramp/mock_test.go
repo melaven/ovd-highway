@@ -113,9 +113,14 @@ func TestMockSourceCancelBeforeStart(t *testing.T) {
 		t.Fatal("Start did not return after context cancellation")
 	}
 
-	// The first select in Start races ctx.Done() against the buffered out
-	// channel, so a signal may legitimately be emitted; what matters is that
-	// Start returns promptly and never blocks.
+	// Start must return before emitting anything: both select cases would be
+	// ready on a pre-cancelled context, so without an explicit ctx.Err() guard
+	// a signal could leak nondeterministically.
+	select {
+	case sig := <-out:
+		t.Fatalf("unexpected signal emitted after cancel: %+v", sig)
+	default:
+	}
 }
 
 func TestMockSourceCancelDuringIdle(t *testing.T) {

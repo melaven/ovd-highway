@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 4-language documentation sync: `TG_SESSION_PATH` and native (no-Docker) execution documented in all `deployment*.md` guides; `observability` guide localized to RU/ES/ZH-CN and linked from all doc indexes.
 - `.gitattributes` enforces LF line endings for source/docs and CRLF for `*.ps1`, eliminating Windows CRLF/`gofmt` drift; repo renormalized.
 - Unit test coverage expanded across `internal/`: WebSocket hub lifecycle/broadcast/origin checks (`api`), prompt builder edge cases (`lane`), mock source lifecycle and connector helpers (`onramp`), Redis DLQ validation plus retry worker backoff/cancel/store-error branches (`dlq`), and lead model JSON/status validation (`domain`).
+- Backend edge-case test coverage expanded: env config validation (`cmd/engine`), HTTP decode/error paths (`api`), lead repository query errors via sqlmock (`store`), LLM output parsing/normalize/retry classification (`lane`), and control-bot command parsing/auth (`onramp`).
 
 ### Changed
 
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All `react(set-state-in-effect)` oxlint warnings eliminated in `TokenLockModal`, `RulesView`, `StreamView`, and `App` via keyed remounts and derived loading state — 0 warnings, React Compiler friendly.
 - Media-only Telegram posts (empty text) are dropped before LLM qualification.
 - Album posts sharing `GroupedID` are deduplicated: only the first captioned frame becomes a signal, and empty leading frames no longer reserve the group ID.
+- `MockSource.Start` now checks `ctx.Err()` before emitting the first canned signal, so a pre-cancelled context can no longer leak a signal through Go `select` randomness.
 
 ## [1.0.0] — 2026-11-23
 

@@ -31,6 +31,12 @@ func (m *MockSource) Name() string {
 func (m *MockSource) Start(ctx context.Context, out chan<- domain.RawSignal) error {
 	m.log.Info("mock onramp started")
 
+	// A pre-cancelled context must not emit: the select below would
+	// randomly choose the out case when both are ready.
+	if ctx.Err() != nil {
+		return nil
+	}
+
 	signals := []domain.RawSignal{
 		{
 			ID:         uuid.NewString(),
