@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TG_SESSION_PATH` env var configures the MTProto session file location (default `session.json`).
 - v1.0.0 release smoke-check and soak-test runbook in `docs/runbook*.md`.
 - 4-language documentation sync: `TG_SESSION_PATH` and native (no-Docker) execution documented in all `deployment*.md` guides; `observability` guide localized to RU/ES/ZH-CN and linked from all doc indexes.
+- `.gitattributes` enforces LF line endings for source/docs and CRLF for `*.ps1`, eliminating Windows CRLF/`gofmt` drift; repo renormalized.
+- Unit test coverage expanded across `internal/`: WebSocket hub lifecycle/broadcast/origin checks (`api`), prompt builder edge cases (`lane`), mock source lifecycle and connector helpers (`onramp`), Redis DLQ validation plus retry worker backoff/cancel/store-error branches (`dlq`), and lead model JSON/status validation (`domain`).
 
 ### Changed
 
