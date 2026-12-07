@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,17 +14,19 @@ import (
 )
 
 type fakeRetryStore struct {
-	due        []RetryRecord
-	fetchErr   error
-	resolveErr error
-	failErr    error
-	resolved   []string
-	failed     []failCall
-	resolvedCh chan string
-	failedCh   chan failCall
-	fetchNow   time.Time
-	maxRetries int
-	limit      int
+	mu             sync.Mutex
+	due            []RetryRecord
+	fetchErr       error
+	resolveErr     error
+	failErr        error
+	resolved       []string
+	failed         []failCall
+	resolvedCh     chan string
+	failedCh       chan failCall
+	resolveAttempt chan struct{}
+	fetchNow       time.Time
+	maxRetries     int
+	limit          int
 }
 
 type failCall struct {
@@ -34,6 +37,8 @@ type failCall struct {
 }
 
 func (f *fakeRetryStore) FetchDue(ctx context.Context, now time.Time, maxRetries, limit int) ([]RetryRecord, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.fetchNow = now
 	f.maxRetries = maxRetries
 	f.limit = limit
@@ -44,6 +49,14 @@ func (f *fakeRetryStore) FetchDue(ctx context.Context, now time.Time, maxRetries
 }
 
 func (f *fakeRetryStore) Resolve(ctx context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.resolveAttempt != nil {
+		select {
+		case f.resolveAttempt <- struct{}{}:
+		default:
+		}
+	}
 	if f.resolveErr != nil {
 		return f.resolveErr
 	}
@@ -55,6 +68,8 @@ func (f *fakeRetryStore) Resolve(ctx context.Context, id string) error {
 }
 
 func (f *fakeRetryStore) Fail(ctx context.Context, id string, retryCount int, nextRetryAt time.Time, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.failErr != nil {
 		return f.failErr
 	}
@@ -265,8 +280,9 @@ func TestWorkerStopsBatchOnCancel(t *testing.T) {
 
 func TestWorkerStoreErrorsDoNotStopWorker(t *testing.T) {
 	store := &fakeRetryStore{
-		due:        []RetryRecord{{ID: "r1"}},
-		resolveErr: errors.New("delete failed"),
+		due:            []RetryRecord{{ID: "r1"}},
+		resolveErr:     errors.New("delete failed"),
+		resolveAttempt: make(chan struct{}, 1),
 	}
 	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error { return nil },
 		WorkerOptions{Interval: time.Hour}, testLogger())
@@ -277,7 +293,14 @@ func TestWorkerStoreErrorsDoNotStopWorker(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); _ = w.Run(ctx) }()
-	time.Sleep(100 * time.Millisecond) // let the first batch run
+
+	// Wait until the worker actually attempted Resolve (which fails), so the
+	// assertion below exercises the error path instead of racing the timer.
+	select {
+	case <-store.resolveAttempt:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not attempt Resolve")
+	}
 	cancel()
 	select {
 	case <-done:
