@@ -18,7 +18,7 @@
 
 ## Обзор
 
-OVD HIGHWAY — мультипротокольная система сбора и AI-квалификации лидов из нескольких источников — **Telegram (MTProto)**, **Reddit (OAuth2)** и **HeadHunter API** — в комплекте с высокоплотным `100vh` telemetry workbench с обновлениями в реальном времени.
+OVD HIGHWAY — мультипротокольная система сбора и AI-квалификации лидов из нескольких источников — **Telegram (MTProto)**, **Reddit (OAuth2)**, **RSS/Atom-ленты** и **HeadHunter API** — в комплекте с высокоплотным `100vh` telemetry workbench с обновлениями в реальном времени.
 
 Система построена вокруг **zero-blocking пайплайна**: коннекторы инжеста никогда не блокируются на downstream-обработке, упавшие LLM-запросы попадают в dead letter queue и переотправляются, а каждый квалифицированный лид сохраняется в базу и транслируется оператору через WebSockets.
 
@@ -28,7 +28,7 @@ OVD HIGHWAY — мультипротокольная система сбора �
 
 ![OVD Highway Architecture](./architecture.svg)
 
-- **Onramp** — точки входа инжеста: Telegram MTProto listener, Reddit OAuth2 poller, HeadHunter vacancies API
+- **Onramp** — точки входа инжеста: Telegram MTProto listener, Reddit OAuth2 poller, RSS/Atom feed poller, HeadHunter vacancies API
 - **Lane** — детерминированный pre-filter, дедупликация в Redis (`SHA-256 SETNX`), LLM-триаж, circuit breaker
 - **Exit** — персистентность в PostgreSQL, WebSocket-трансляция в React telemetry shell, Telegram-алерты и pitch-действия
 

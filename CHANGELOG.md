@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.gitattributes` enforces LF line endings for source/docs and CRLF for `*.ps1`, eliminating Windows CRLF/`gofmt` drift; repo renormalized.
 - Unit test coverage expanded across `internal/`: WebSocket hub lifecycle/broadcast/origin checks (`api`), prompt builder edge cases (`lane`), mock source lifecycle and connector helpers (`onramp`), Redis DLQ validation plus retry worker backoff/cancel/store-error branches (`dlq`), and lead model JSON/status validation (`domain`).
 - Backend edge-case test coverage expanded: env config validation (`cmd/engine`), HTTP decode/error paths (`api`), lead repository query errors via sqlmock (`store`), LLM output parsing/normalize/retry classification (`lane`), and control-bot command parsing/auth (`onramp`).
+- RSS/Atom onramp connector (`rss` source type): polls public RSS 2.0 / Atom 1.0 feeds every 60s with circuit-breaker protection; manageable via the Control Plane (`POST /api/v1/sources` with an `http(s)` feed URL, validated at the API layer) and the dashboard Sources view; `sources.type` CHECK constraint widened with an idempotent boot migration.
 
 ### Changed
 

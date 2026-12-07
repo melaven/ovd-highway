@@ -35,6 +35,7 @@ OVD // Highway 是一个零阻塞的多协议采集引擎：各接入连接器�
 | `mtproto.go` | Telegram 用户客户端（经 gotd 的 MTProto） | 会话持久化在 `session.json`；频道白名单来自 `TG_TARGET_CHANNELS`；控制面可通过共享白名单在运行时增删目标。 |
 | `reddit.go` | Reddit OAuth2 | 需要 `REDDIT_CLIENT_ID`、`REDDIT_CLIENT_SECRET`、`REDDIT_USER`。 |
 | `hh.go` | HeadHunter 公开 API | 轮询 `api.hh.ru/vacancies`；带熔断器保护。 |
+| `rss.go` | RSS 2.0 / Atom 1.0 订阅源 | 每 60 秒轮询公开订阅 URL；带熔断器保护；目标为通过控制面添加的任意 `http(s)` 订阅地址。 |
 | `mock.go` | 进程内模拟源 | 通过 `MOCK_ONRAMP=1` 在本地开发时启用。 |
 
 连接器由 `controlplane.SourceManager` 按 `sources` 表中每个启用行动态拉起；MTProto 连接器始终运行，因为它持有唯一的 Telegram 会话。

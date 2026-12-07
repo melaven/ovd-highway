@@ -35,6 +35,7 @@ Source connectors implementing `Start(ctx, out chan<- domain.RawSignal)`:
 | `mtproto.go` | Telegram userbot (MTProto via gotd) | Persistent session in `session.json`; channel whitelist from `TG_TARGET_CHANNELS`; the control plane can add/remove targets at runtime through the shared whitelist. |
 | `reddit.go` | Reddit OAuth2 | Requires `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER`. |
 | `hh.go` | HeadHunter public API | Polls `api.hh.ru/vacancies`; circuit-breaker protected. |
+| `rss.go` | RSS 2.0 / Atom 1.0 feed | Polls a public feed URL every 60s; circuit-breaker protected; the target is any `http(s)` feed URL added via the control plane. |
 | `mock.go` | In-process | Enabled with `MOCK_ONRAMP=1` for local development. |
 
 Connectors are spawned per enabled row in the `sources` table by `controlplane.SourceManager`; the MTProto connector is always-on because it owns the single Telegram session.

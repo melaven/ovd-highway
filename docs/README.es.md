@@ -18,7 +18,7 @@
 
 ## Descripción general
 
-OVD HIGHWAY es un sistema multiprotocolo para la recopilación y cualificación con IA de leads desde múltiples fuentes — **Telegram (MTProto)**, **Reddit (OAuth2)** y **HeadHunter API** — junto con un telemetry workbench de alta densidad `100vh` en tiempo real.
+OVD HIGHWAY es un sistema multiprotocolo para la recopilación y cualificación con IA de leads desde múltiples fuentes — **Telegram (MTProto)**, **Reddit (OAuth2)**, **feeds RSS/Atom** y **HeadHunter API** — junto con un telemetry workbench de alta densidad `100vh` en tiempo real.
 
 Está diseñado en torno a un **pipeline zero-blocking**: los conectores de ingesta nunca se bloquean en el procesamiento posterior, las llamadas fallidas al LLM se archivan en dead letter queue y se reintentan, y cada lead cualificado se persiste y se transmite al operador por WebSockets.
 
@@ -28,7 +28,7 @@ Está diseñado en torno a un **pipeline zero-blocking**: los conectores de inge
 
 ![OVD Highway Architecture](./architecture.svg)
 
-- **Onramp** — puntos de entrada de ingesta: listener de Telegram MTProto, poller de Reddit OAuth2, API de vacantes de HeadHunter
+- **Onramp** — puntos de entrada de ingesta: listener de Telegram MTProto, poller de Reddit OAuth2, poller de feeds RSS/Atom, API de vacantes de HeadHunter
 - **Lane** — pre-filter determinista, deduplicación en Redis (`SHA-256 SETNX`), triage con LLM, circuit breaker
 - **Exit** — persistencia en PostgreSQL, broadcast por WebSocket al shell de telemetría React, alertas de Telegram y acciones de pitch
 

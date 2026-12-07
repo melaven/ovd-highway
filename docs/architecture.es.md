@@ -35,6 +35,7 @@ Conectores de fuentes que implementan `Start(ctx, out chan<- domain.RawSignal)`:
 | `mtproto.go` | Telegram userbot (MTProto vía gotd) | Sesión persistente en `session.json`; whitelist de canales desde `TG_TARGET_CHANNELS`; el control plane puede añadir/quitar objetivos en caliente. |
 | `reddit.go` | Reddit OAuth2 | Requiere `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER`. |
 | `hh.go` | API pública de HeadHunter | Consulta `api.hh.ru/vacancies`; protegido por circuit breaker. |
+| `rss.go` | Feed RSS 2.0 / Atom 1.0 | Consulta una URL de feed pública cada 60 s; protegido por circuit breaker; el destino es cualquier URL `http(s)` de feed añadida desde el control plane. |
 | `mock.go` | En proceso | Se activa con `MOCK_ONRAMP=1` para desarrollo local. |
 
 Los conectores se crean por cada fila habilitada de la tabla `sources` mediante `controlplane.SourceManager`; el conector MTProto está siempre activo porque posee la única sesión de Telegram.

@@ -18,7 +18,7 @@
 
 ## 概述
 
-OVD HIGHWAY 是一个多协议商机采集与 AI 资格评估引擎，从多个来源 —— **Telegram（MTProto）**、**Reddit（OAuth2）** 和 **HeadHunter API** —— 收集并筛选线索，并配备实时高密度 `100vh` telemetry workbench。
+OVD HIGHWAY 是一个多协议商机采集与 AI 资格评估引擎，从多个来源 —— **Telegram（MTProto）**、**Reddit（OAuth2）**、**RSS/Atom 订阅源** 和 **HeadHunter API** —— 收集并筛选线索，并配备实时高密度 `100vh` telemetry workbench。
 
 系统围绕 **zero-blocking（零阻塞）流水线** 设计：采集连接器绝不会被下游处理阻塞，失败的 LLM 调用会进入死信队列并重试，每条合格线索都会持久化并通过 WebSockets 实时推送给运营者。
 
@@ -28,7 +28,7 @@ OVD HIGHWAY 是一个多协议商机采集与 AI 资格评估引擎，从多个�
 
 ![OVD Highway Architecture](./architecture.svg)
 
-- **Onramp（接入层）** — 采集入口：Telegram MTProto 监听器、Reddit OAuth2 轮询器、HeadHunter 招聘 API
+- **Onramp（接入层）** — 采集入口：Telegram MTProto 监听器、Reddit OAuth2 轮询器、RSS/Atom 订阅源轮询器、HeadHunter 招聘 API
 - **Lane（处理层）** — 确定性预过滤、Redis 去重（`SHA-256 SETNX`）、LLM 分诊、熔断器
 - **Exit（输出层）** — PostgreSQL 持久化、WebSocket 广播至 React 遥测界面、Telegram 告警与一键 pitch
 
