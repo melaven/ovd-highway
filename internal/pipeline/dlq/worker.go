@@ -206,6 +206,9 @@ func (w *Worker) processOne(ctx context.Context, rec RetryRecord) {
 // base * 2^retryCount + random [0, base), capped at MaxBackoff.
 func (w *Worker) nextRetryAt(retryCount int) time.Time {
 	shift := retryCount
+	if shift < 0 {
+		shift = 0
+	}
 	if shift > 10 {
 		shift = 10
 	}

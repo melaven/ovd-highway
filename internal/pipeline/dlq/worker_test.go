@@ -414,6 +414,24 @@ func TestWorkerNextRetryAtBackoffCurve(t *testing.T) {
 	}
 }
 
+// A corrupt negative retry_count must degrade to first-retry backoff
+// instead of panicking on a negative shift.
+func TestWorkerNextRetryAtNegativeRetryCount(t *testing.T) {
+	w, err := NewWorker(&fakeRetryStore{}, func(ctx context.Context, rec RetryRecord) error { return nil },
+		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	for _, rc := range []int{-1, -100} {
+		before := time.Now()
+		next := w.nextRetryAt(rc)
+		if next.Before(before.Add(time.Minute)) || next.After(time.Now().Add(2*time.Minute)) {
+			t.Errorf("nextRetryAt(%d) = %v, want ~1m..2m out (base + jitter)", rc, next)
+		}
+	}
+}
+
 func TestWorkerEmptyBatch(t *testing.T) {
 	store := &fakeRetryStore{} // due == nil
 	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error {
