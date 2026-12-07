@@ -123,6 +123,15 @@ func TestPassesPreFilterBudgetEdgeCases(t *testing.T) {
 		{"leading zeros", pad + "Бюджет 00003000 руб.", false},
 		// Amount embedded in a longer digit run is a different number.
 		{"large valid amount", pad + "Бюджет 150000 руб.", true},
+		// Whitespace-obfuscated low budgets must still parse and reject:
+		// tab inside the digits, NBSP inside the digits, NBSP before
+		// the currency token.
+		{"tab inside digits", pad + "Бюджет 4\t000 руб.", false},
+		{"nbsp inside digits", pad + "Бюджет 4\u00a0000 руб.", false},
+		{"nbsp before currency", pad + "Бюджет 4\u00a0000\u00a0руб.", false},
+		// Same obfuscation on a high budget still passes.
+		{"tab high budget", pad + "Бюджет 50\t000 руб.", true},
+		{"nbsp high budget", pad + "Бюджет 50\u00a0000\u00a0руб.", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
