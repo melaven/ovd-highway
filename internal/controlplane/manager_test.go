@@ -510,26 +510,20 @@ func TestSourceManagerSetEnabledAlreadyRunning(t *testing.T) {
 		t.Error("SetEnabled returned disabled source")
 	}
 
-	// Exactly one connector may be running for the source. Note: start()
-	// builds the connector before consulting the running map, so the
-	// factory may be invoked again — the duplicate is discarded without
-	// ever starting. Assert on the running set, not build count.
+	// Repeat the call: start() must short-circuit on the running map
+	// before invoking the factory, so no second connector is built.
+	if _, err := mgr.SetEnabled(context.Background(), "hh-1", true); err != nil {
+		t.Fatalf("second SetEnabled(true): %v", err)
+	}
+	if got := factory.count(); got != 1 {
+		t.Fatalf("factory builds = %d, want 1 (no duplicate connector construction)", got)
+	}
+
 	mgr.mu.Lock()
 	running := len(mgr.running)
 	mgr.mu.Unlock()
 	if running != 1 {
 		t.Fatalf("running sources = %d, want 1", running)
-	}
-	started := 0
-	for _, c := range factory.connectors {
-		select {
-		case <-c.started:
-			started++
-		default:
-		}
-	}
-	if started != 1 {
-		t.Fatalf("started connectors = %d, want 1", started)
 	}
 }
 
