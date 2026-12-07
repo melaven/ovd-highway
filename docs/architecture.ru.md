@@ -35,6 +35,7 @@ OVD // Highway — это zero-blocking движок мультипротоко�
 | `mtproto.go` | Telegram userbot (MTProto через gotd) | Персистентная сессия в `session.json`; whitelist каналов из `TG_TARGET_CHANNELS`; control plane может добавлять/удалять цели на лету через общий whitelist. |
 | `reddit.go` | Reddit OAuth2 | Требуются `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER`. |
 | `hh.go` | Публичный API HeadHunter | Опрашивает `api.hh.ru/vacancies`; защищён circuit breaker'ом. |
+| `rss.go` | Лента RSS 2.0 / Atom 1.0 | Опрашивает публичный URL ленты каждые 60 с; защищён circuit breaker'ом; целевой URL — любой `http(s)` адрес ленты, добавленный через control plane. |
 | `mock.go` | Внутрипроцессный | Включается `MOCK_ONRAMP=1` для локальной разработки. |
 
 Коннекторы запускаются для каждой включённой записи таблицы `sources` менеджером `controlplane.SourceManager`; MTProto-коннектор работает всегда, так как владеет единственной Telegram-сессией.
