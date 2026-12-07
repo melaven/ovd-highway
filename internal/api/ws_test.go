@@ -276,3 +276,37 @@ func TestServeWSRejectsPlainHTTP(t *testing.T) {
 		t.Fatal("plain HTTP request was upgraded")
 	}
 }
+
+// After Hub.Run returns, a new WebSocket client must be rejected promptly:
+// register is unbuffered and done is closed, so ServeWS closes the conn
+// instead of queueing a client that no one will ever service.
+func TestServeWSRejectsClientAfterHubShutdown(t *testing.T) {
+	h := NewHub(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.Run(ctx)
+	}()
+	cancel()
+	<-done
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ServeWS(h, w, r)
+	}))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("websocket dial: %v", err)
+	}
+	defer conn.Close()
+
+	// The upgrade itself succeeds; the server must then close the connection
+	// because the hub is gone. A leaked client would keep the conn open.
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := conn.ReadMessage(); err == nil {
+		t.Fatal("expected connection to be closed after hub shutdown")
+	}
+}
