@@ -13,7 +13,7 @@ export function normalizeLeadStatus(value: unknown): LeadStatus {
 
 export interface QualifiedLead {
   id: string;
-  source: 'mtproto' | 'habr' | 'web' | 'reddit' | 'hh' | string;
+  source: 'mtproto' | 'habr' | 'web' | 'reddit' | 'hh' | 'rss' | string;
   origin_name: string;
   title: string;
   body: string;
@@ -150,6 +150,7 @@ export const SOURCE_FILTERS = [
   { label: 'All', val: 'all' },
   { label: 'Reddit', val: 'reddit' },
   { label: 'HH', val: 'hh' },
+  { label: 'RSS', val: 'rss' },
   { label: 'TG', val: 'mtproto' },
 ];
 

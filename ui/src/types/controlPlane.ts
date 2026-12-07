@@ -1,6 +1,6 @@
 // Locked contracts for the upcoming Go Control Plane backend (/api/v1/*).
 
-export type SourceType = 'tg' | 'hh' | 'reddit';
+export type SourceType = 'tg' | 'hh' | 'reddit' | 'rss';
 
 export interface Source {
   id: string;

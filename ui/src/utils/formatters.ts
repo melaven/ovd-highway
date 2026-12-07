@@ -20,10 +20,11 @@ export function formatRelativeTime(isoTimestamp: string): string {
   });
 }
 
-export type LeadSource = 'MTPROTO' | 'HABR' | 'WEB' | 'REDDIT' | 'HH';
+export type LeadSource = 'MTPROTO' | 'HABR' | 'WEB' | 'REDDIT' | 'HH' | 'RSS';
 
 export function getSourceFromSignal(source: string): LeadSource {
   const sourceLower = source.toLowerCase();
+  if (sourceLower.includes('rss')) return 'RSS';
   if (sourceLower.includes('reddit')) return 'REDDIT';
   if (sourceLower.includes('hh')) return 'HH';
   if (sourceLower.includes('telegram') || sourceLower.includes('mtproto')) return 'MTPROTO';

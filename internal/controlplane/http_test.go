@@ -90,12 +90,35 @@ func TestCreateSource(t *testing.T) {
 	waitChan(t, conn.started, "created source connector")
 }
 
+func TestCreateSourceRSS(t *testing.T) {
+	env := newTestEnv(t)
+	rec := do(t, env, http.MethodPost, "/api/v1/sources",
+		`{"type":"rss","target":"https://example.com/feed.xml"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+	var src Source
+	decodeJSON(t, rec, &src)
+	if src.Type != SourceTypeRSS || src.Target != "https://example.com/feed.xml" || !src.Enabled {
+		t.Fatalf("unexpected source: %+v", src)
+	}
+	conn := env.factory.latestByName("rss:https://example.com/feed.xml")
+	if conn == nil {
+		t.Fatal("connector was not started for created rss source")
+	}
+	waitChan(t, conn.started, "created rss source connector")
+}
+
 func TestCreateSourceValidation(t *testing.T) {
 	env := newTestEnv(t)
 	for _, body := range []string{
 		`{"type":"bogus","target":"x"}`,
 		`{"type":"hh","target":""}`,
 		`{"type":"hh"}`,
+		`{"type":"rss","target":"not-a-url"}`,
+		`{"type":"rss","target":"ftp://example.com/feed.xml"}`,
+		`{"type":"rss","target":""}`,
+		`{"type":"rss"}`,
 		`not-json`,
 	} {
 		rec := do(t, env, http.MethodPost, "/api/v1/sources", body)

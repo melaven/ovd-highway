@@ -456,3 +456,29 @@ func TestSourceManagerTGRequiresWhitelist(t *testing.T) {
 		t.Fatal("Create tg source without whitelist should fail")
 	}
 }
+
+func TestDefaultConnectorFactory(t *testing.T) {
+	factory := DefaultConnectorFactory()
+	for _, tt := range []struct {
+		typ  SourceType
+		want string
+	}{
+		{SourceTypeHH, "hh"},
+		{SourceTypeReddit, "reddit"},
+		{SourceTypeRSS, "rss"},
+	} {
+		conn, err := factory(Source{Type: tt.typ, Target: "x"})
+		if err != nil {
+			t.Fatalf("factory(%s): %v", tt.typ, err)
+		}
+		if conn.Name() != tt.want {
+			t.Errorf("factory(%s).Name() = %q, want %q", tt.typ, conn.Name(), tt.want)
+		}
+	}
+	if _, err := factory(Source{Type: SourceTypeTG, Target: "@x"}); err == nil {
+		t.Error("factory(tg) should fail — tg sources use TGWhitelist")
+	}
+	if _, err := factory(Source{Type: "bogus", Target: "x"}); err == nil {
+		t.Error("factory(bogus) should fail")
+	}
+}

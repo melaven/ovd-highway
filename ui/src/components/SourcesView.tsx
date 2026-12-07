@@ -24,6 +24,7 @@ const TYPE_OPTIONS: { value: SourceType; label: string }[] = [
   { value: 'tg', label: 'TG' },
   { value: 'hh', label: 'HH' },
   { value: 'reddit', label: 'Reddit' },
+  { value: 'rss', label: 'RSS' },
 ];
 
 function typeBadgeClass(type: SourceType): string {
@@ -34,6 +35,8 @@ function typeBadgeClass(type: SourceType): string {
       return 'bg-amber-300/[0.08] border-amber-300/25 text-amber-200';
     case 'reddit':
       return 'bg-orange-400/[0.08] border-orange-400/25 text-orange-300';
+    case 'rss':
+      return 'bg-[rgba(141,153,174,0.08)] border-[var(--glass-border)] text-[var(--text-secondary)]';
     default:
       return 'bg-[rgba(141,153,174,0.08)] border-[var(--glass-border)] text-[var(--text-secondary)]';
   }
@@ -149,7 +152,9 @@ export default function SourcesView({
               ? '@channel or t.me/…'
               : type === 'hh'
                 ? 'search query, e.g. golang developer'
-                : 'r/subreddit'
+                : type === 'rss'
+                  ? 'https://example.com/feed.xml'
+                  : 'r/subreddit'
           }
           className="glass-input flex-1 rounded-md px-3 py-1.5 font-mono text-xs min-w-0"
         />
