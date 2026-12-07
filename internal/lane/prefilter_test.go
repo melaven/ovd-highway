@@ -62,3 +62,73 @@ func TestPassesPreFilterLengthBoundary(t *testing.T) {
 		t.Error("39-rune text accepted, want reject")
 	}
 }
+
+// The length gate counts runes, not bytes: 40 Cyrillic runes are 80 bytes
+// and must pass, 39 must fail.
+func TestPassesPreFilterMultibyteLengthBoundary(t *testing.T) {
+	if !PassesPreFilter(strings.Repeat("я", 40)) {
+		t.Error("40 Cyrillic runes rejected, want pass")
+	}
+	if PassesPreFilter(strings.Repeat("я", 39)) {
+		t.Error("39 Cyrillic runes accepted, want reject")
+	}
+}
+
+// Stop-word matching is case-insensitive across scripts.
+func TestPassesPreFilterCaseInsensitiveStopWords(t *testing.T) {
+	pad := "Нужен опытный инженер для разработки внутреннего сервиса. "
+	for _, word := range []string{"WORDPRESS", "WordPress", "БИТРИКС", "Тильда", "1С"} {
+		text := pad + "Ищем специалиста: " + word + " для проекта."
+		if PassesPreFilter(text) {
+			t.Errorf("stop word %q in mixed case accepted, want reject", word)
+		}
+	}
+}
+
+// Malformed UTF-8 must not panic; invalid bytes count as runes for the
+// length gate and pass through the keyword checks untouched.
+func TestPassesPreFilterMalformedUTF8(t *testing.T) {
+	text := "Need a Go developer for API integration work. " + string([]byte{0xff, 0xfe, 0x80})
+	if !PassesPreFilter(text) {
+		t.Error("malformed UTF-8 text rejected, want pass")
+	}
+	short := "short" + string([]byte{0xff, 0xfe})
+	if PassesPreFilter(short) {
+		t.Error("short malformed UTF-8 text accepted, want reject")
+	}
+}
+
+// The prefilter is keyword/length-only: non-Latin scripts with no
+// stop words pass once long enough.
+func TestPassesPreFilterUnicodeOnlyText(t *testing.T) {
+	if !PassesPreFilter(strings.Repeat("🔥🚀", 25)) {
+		t.Error("emoji-only text of 50 runes rejected, want pass")
+	}
+	if !PassesPreFilter(strings.Repeat("д", 40)) {
+		t.Error("Cyrillic-only text of 40 runes rejected, want pass")
+	}
+}
+
+func TestPassesPreFilterBudgetEdgeCases(t *testing.T) {
+	pad := "Нужен опытный инженер для разработки внутреннего сервиса. "
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		// Atoi overflow yields budget 0 -> amount ignored -> passes.
+		// (Semantically fine: an astronomically large budget is attractive.)
+		{"huge amount overflow", pad + "Бюджет 99999999999999999999 руб.", true},
+		// Leading zeros still parse to the real amount -> rejected.
+		{"leading zeros", pad + "Бюджет 00003000 руб.", false},
+		// Amount embedded in a longer digit run is a different number.
+		{"large valid amount", pad + "Бюджет 150000 руб.", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := PassesPreFilter(tt.text); got != tt.want {
+				t.Errorf("PassesPreFilter(%q) = %t, want %t", tt.text, got, tt.want)
+			}
+		})
+	}
+}
