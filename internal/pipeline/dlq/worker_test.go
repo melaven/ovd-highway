@@ -312,6 +312,200 @@ func TestWorkerStoreErrorsDoNotStopWorker(t *testing.T) {
 	}
 }
 
+func TestWorkerProcessesRecordsInOrder(t *testing.T) {
+	store := &fakeRetryStore{
+		due: []RetryRecord{
+			{ID: "r1", Source: "reddit"},
+			{ID: "r2", Source: "hh"},
+			{ID: "r3", Source: "rss"},
+		},
+		resolvedCh: make(chan string, 3),
+	}
+	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error { return nil },
+		WorkerOptions{Interval: time.Hour, BatchSize: 10, MaxRetries: 4}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = w.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	want := []string{"r1", "r2", "r3"}
+	for _, id := range want {
+		select {
+		case got := <-store.resolvedCh:
+			if got != id {
+				t.Fatalf("resolved out of order: got %q, want %q", got, id)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("worker did not resolve %s", id)
+		}
+	}
+	cancel()
+	<-done
+
+	if store.maxRetries != 4 || store.limit != 10 {
+		t.Errorf("FetchDue args maxRetries=%d limit=%d, want 4/10", store.maxRetries, store.limit)
+	}
+}
+
+// A record sitting at MaxRetries-1 that fails again is stored with
+// retry_count == MaxRetries; the SQL predicate retry_count < maxRetries
+// then excludes it permanently. The worker must hand the incremented
+// count to Fail unchanged.
+func TestWorkerMaxRetriesBoundary(t *testing.T) {
+	store := &fakeRetryStore{
+		due:      []RetryRecord{{ID: "r-last", RetryCount: 4}},
+		failedCh: make(chan failCall, 1),
+	}
+	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error {
+		return errors.New("still broken")
+	}, WorkerOptions{Interval: time.Hour, MaxRetries: 5}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = w.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	select {
+	case fc := <-store.failedCh:
+		if fc.retryCount != 5 {
+			t.Fatalf("Fail retryCount = %d, want 5 (MaxRetries)", fc.retryCount)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not schedule the boundary retry")
+	}
+}
+
+func TestWorkerNextRetryAtBackoffCurve(t *testing.T) {
+	w, err := NewWorker(&fakeRetryStore{}, func(ctx context.Context, rec RetryRecord) error { return nil },
+		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	for _, tt := range []struct {
+		retryCount int
+		base       time.Duration
+	}{
+		{0, time.Minute},
+		{1, 2 * time.Minute},
+		{2, 4 * time.Minute},
+		{3, 8 * time.Minute},
+	} {
+		before := time.Now()
+		next := w.nextRetryAt(tt.retryCount)
+		lower := before.Add(tt.base)
+		upper := time.Now().Add(tt.base + time.Minute) // base<<n + max jitter (BaseBackoff)
+		if next.Before(lower) || next.After(upper) {
+			t.Errorf("nextRetryAt(%d) = %v, want in [%v, %v]", tt.retryCount, next, lower, upper)
+		}
+	}
+}
+
+func TestWorkerEmptyBatch(t *testing.T) {
+	store := &fakeRetryStore{} // due == nil
+	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error {
+		t.Error("processor called on empty batch")
+		return nil
+	}, WorkerOptions{Interval: time.Hour}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	w.processBatch(context.Background())
+
+	if store.fetchNow.IsZero() {
+		t.Error("FetchDue was not called")
+	}
+	if len(store.resolved) != 0 || len(store.failed) != 0 {
+		t.Errorf("empty batch produced store writes: resolved=%v failed=%v", store.resolved, store.failed)
+	}
+}
+
+// A processor that honors ctx cancellation must not leave a Fail or
+// Resolve behind when the batch is cancelled mid-flight.
+func TestWorkerCancelDuringBlockingProcessor(t *testing.T) {
+	entered := make(chan struct{})
+	store := &fakeRetryStore{
+		due: []RetryRecord{{ID: "r1"}, {ID: "r2"}},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error {
+		select {
+		case <-entered:
+		default:
+			close(entered)
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}, WorkerOptions{Interval: time.Hour}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+
+	done := make(chan struct{})
+	go func() { defer close(done); _ = w.Run(ctx) }()
+
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("processor was not invoked")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not stop on cancel")
+	}
+
+	if len(store.resolved) != 0 || len(store.failed) != 0 {
+		t.Errorf("cancelled batch wrote to store: resolved=%v failed=%v", store.resolved, store.failed)
+	}
+}
+
+func TestNewWorkerRejectsNegativeOptions(t *testing.T) {
+	store := &fakeRetryStore{}
+	proc := func(ctx context.Context, rec RetryRecord) error { return nil }
+
+	w, err := NewWorker(store, proc, WorkerOptions{
+		Interval:    -time.Second,
+		BatchSize:   -3,
+		MaxRetries:  -1,
+		BaseBackoff: -time.Minute,
+		MaxBackoff:  -time.Hour,
+	}, testLogger())
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+	if w.opts.Interval != 30*time.Second {
+		t.Errorf("Interval = %v, want 30s default", w.opts.Interval)
+	}
+	if w.opts.BatchSize != 10 {
+		t.Errorf("BatchSize = %d, want 10 default", w.opts.BatchSize)
+	}
+	if w.opts.MaxRetries != 5 {
+		t.Errorf("MaxRetries = %d, want 5 default", w.opts.MaxRetries)
+	}
+	if w.opts.BaseBackoff != time.Minute {
+		t.Errorf("BaseBackoff = %v, want 1m default", w.opts.BaseBackoff)
+	}
+	if w.opts.MaxBackoff != time.Hour {
+		t.Errorf("MaxBackoff = %v, want 1h default", w.opts.MaxBackoff)
+	}
+}
+
 func TestPostgresRetryStoreFetchDueResolveFail(t *testing.T) {
 	store, mock := newMockStore(t)
 	now := time.Now()
