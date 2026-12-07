@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ const (
 	SourceTypeTG     SourceType = "tg"
 	SourceTypeHH     SourceType = "hh"
 	SourceTypeReddit SourceType = "reddit"
+	SourceTypeRSS    SourceType = "rss"
 )
 
 // Source is the JSON contract returned by /api/v1/sources.
@@ -69,12 +71,19 @@ var ErrInvalidLeadID = errors.New("invalid lead id")
 // ValidateCreate checks the POST payload against the locked contract.
 func (p CreateSourcePayload) Validate() error {
 	switch p.Type {
-	case SourceTypeTG, SourceTypeHH, SourceTypeReddit:
+	case SourceTypeTG, SourceTypeHH, SourceTypeReddit, SourceTypeRSS:
 	default:
-		return errors.New("type must be one of tg, hh, reddit")
+		return errors.New("type must be one of tg, hh, reddit, rss")
 	}
-	if strings.TrimSpace(p.Target) == "" {
+	target := strings.TrimSpace(p.Target)
+	if target == "" {
 		return errors.New("target must not be empty")
+	}
+	if p.Type == SourceTypeRSS {
+		u, err := url.Parse(target)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return errors.New("rss target must be a valid http(s) URL")
+		}
 	}
 	return nil
 }

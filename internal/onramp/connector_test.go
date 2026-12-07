@@ -20,6 +20,7 @@ var (
 	_ Connector = (*HHConnector)(nil)
 	_ Connector = (*RedditConnector)(nil)
 	_ Connector = (*MTProtoSource)(nil)
+	_ Connector = (*RSSConnector)(nil)
 )
 
 func TestConnectorNames(t *testing.T) {
@@ -32,6 +33,7 @@ func TestConnectorNames(t *testing.T) {
 		{"mock", NewMockSource(log), "mock"},
 		{"hh", NewHHConnector(), "hh"},
 		{"reddit", NewRedditConnector(), "reddit"},
+		{"rss", NewRSSConnectorFor("https://example.com/feed.xml"), "rss"},
 	}
 	for _, tt := range tests {
 		if got := tt.c.Name(); got != tt.want {
@@ -68,6 +70,21 @@ func TestNewRedditConnectorForEndpoint(t *testing.T) {
 	want := "https://oauth.reddit.com/r/golang/new.json"
 	if got != want {
 		t.Errorf("custom endpoint = %q, want %q", got, want)
+	}
+}
+
+func TestNewRSSConnectorForEndpoint(t *testing.T) {
+	feed := "https://example.com/feed.xml"
+	got := NewRSSConnectorFor(feed)
+	if got.endpoint != feed {
+		t.Errorf("endpoint = %q, want %q", got.endpoint, feed)
+	}
+	if got.Name() != "rss" {
+		t.Errorf("Name() = %q, want %q", got.Name(), "rss")
+	}
+	// Whitespace around the URL is trimmed.
+	if padded := NewRSSConnectorFor("  " + feed + "  "); padded.endpoint != feed {
+		t.Errorf("padded endpoint = %q, want %q", padded.endpoint, feed)
 	}
 }
 

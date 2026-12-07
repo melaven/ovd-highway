@@ -26,7 +26,7 @@ type TGWhitelist interface {
 }
 
 // ConnectorFactory builds a signal-emitting connector for a persisted
-// source row. It is used for 'hh' and 'reddit' rows; 'tg' rows are
+// source row. It is used for 'hh', 'reddit' and 'rss' rows; 'tg' rows are
 // handled through TGWhitelist instead.
 type ConnectorFactory func(src Source) (onramp.Connector, error)
 
@@ -38,6 +38,8 @@ func DefaultConnectorFactory() ConnectorFactory {
 			return onramp.NewHHConnectorFor(src.Target), nil
 		case SourceTypeReddit:
 			return onramp.NewRedditConnectorFor(src.Target), nil
+		case SourceTypeRSS:
+			return onramp.NewRSSConnectorFor(src.Target), nil
 		default:
 			return nil, fmt.Errorf("no connector factory for source type %q", src.Type)
 		}

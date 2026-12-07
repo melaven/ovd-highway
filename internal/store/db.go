@@ -137,7 +137,7 @@ func Init(ctx context.Context, databaseURL string) (*sql.DB, error) {
 		sourcesDDL := `
 		CREATE TABLE IF NOT EXISTS sources (
 			id         VARCHAR(64) PRIMARY KEY,
-			type       VARCHAR(20) NOT NULL CHECK (type IN ('tg', 'hh', 'reddit')),
+			type       VARCHAR(20) NOT NULL CHECK (type IN ('tg', 'hh', 'reddit', 'rss')),
 			target     TEXT         NOT NULL,
 			enabled    BOOLEAN      NOT NULL DEFAULT TRUE,
 			created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -150,6 +150,23 @@ func Init(ctx context.Context, databaseURL string) (*sql.DB, error) {
 				initErr = errors.Join(initErr, fmt.Errorf("close failed connection: %w", closeErr))
 			}
 			return
+		}
+
+		// Widen the sources.type CHECK on databases created before 'rss'
+		// existed. Drop+recreate is idempotent and safe to run on every boot.
+		for _, stmt := range []string{
+			`ALTER TABLE sources DROP CONSTRAINT IF EXISTS sources_type_check`,
+			`ALTER TABLE sources ADD CONSTRAINT sources_type_check CHECK (type IN ('tg', 'hh', 'reddit', 'rss'))`,
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				closeErr := db.Close()
+				db = nil
+				initErr = fmt.Errorf("migrate sources type check: %w", err)
+				if closeErr != nil {
+					initErr = errors.Join(initErr, fmt.Errorf("close failed connection: %w", closeErr))
+				}
+				return
+			}
 		}
 
 		settingsDDL := `
