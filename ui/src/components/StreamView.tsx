@@ -18,6 +18,16 @@ import type { ConnState } from '../App';
 const PILL_SPRING = { stiffness: 420, damping: 34, mass: 0.6 };
 const INSPECTOR_MOTION = { duration: 0.13, ease: 'easeOut' as const };
 
+// Lead URLs come from scraped payloads — only http(s) may reach href/window.open.
+function safeHttpUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 interface StreamViewProps {
   leads: QualifiedLead[];
   conn: ConnState;
@@ -356,6 +366,7 @@ function InspectorContent({
   const [pitch, setPitch] = useState(lead.draft_proposal);
   const [busy, setBusy] = useState<'idle' | 'copy' | 'save'>('idle');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const sourceUrl = safeHttpUrl(lead.post_url) ?? safeHttpUrl(lead.author_url);
 
   const pitchDirty = pitch !== lead.draft_proposal;
 
@@ -402,8 +413,7 @@ function InspectorContent({
   };
 
   const copyPitchAndOpen = async () => {
-    const url = lead.post_url || lead.author_url;
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    if (sourceUrl) window.open(sourceUrl, '_blank', 'noopener,noreferrer');
     setBusy('copy');
     setNotice(null);
     try {
@@ -431,15 +441,17 @@ function InspectorContent({
           <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
             {lead.origin_name} · {lead.captured_at}
           </span>
-          <a
-            href={lead.post_url || lead.author_url}
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md glass-input font-sans text-[11px] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:text-[var(--text-primary)] hover:border-[var(--glass-border-hover)]"
-          >
-            Source
-            <ExternalLink className="w-3 h-3" strokeWidth={1.75} />
-          </a>
+          {sourceUrl && (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md glass-input font-sans text-[11px] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:text-[var(--text-primary)] hover:border-[var(--glass-border-hover)]"
+            >
+              Source
+              <ExternalLink className="w-3 h-3" strokeWidth={1.75} />
+            </a>
+          )}
         </div>
         <h2 className="text-sm font-semibold text-[var(--text-primary)] leading-snug">{lead.title}</h2>
         <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
