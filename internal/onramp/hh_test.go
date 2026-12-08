@@ -4,10 +4,22 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"ovd/internal/domain"
 )
+
+// newTestHHConnector points a connector at an httptest server.
+func newTestHHConnector(t *testing.T, handler http.HandlerFunc) *HHConnector {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	c := NewHHConnector()
+	c.client = srv.Client()
+	c.endpoint = srv.URL
+	return c
+}
 
 func TestHHConnectorPoll(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +57,42 @@ func TestHHConnectorPoll(t *testing.T) {
 	}
 	if signal.Budget != "100000 - 150000 RUR" {
 		t.Errorf("signal budget = %q", signal.Budget)
+	}
+}
+
+func TestHHConnectorPollMalformedJSON(t *testing.T) {
+	c := newTestHHConnector(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html>not json</html>"))
+	})
+	err := c.poll(context.Background(), make(chan domain.RawSignal, 1))
+	if err == nil || !strings.Contains(err.Error(), "decode HH vacancies") {
+		t.Fatalf("expected decode error, got %v", err)
+	}
+}
+
+func TestHHConnectorPollEmptyItems(t *testing.T) {
+	c := newTestHHConnector(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	})
+	signals := make(chan domain.RawSignal, 1)
+	if err := c.poll(context.Background(), signals); err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	select {
+	case sig := <-signals:
+		t.Fatalf("unexpected signal: %+v", sig)
+	default:
+	}
+}
+
+func TestHHConnectorPollCancelledContext(t *testing.T) {
+	c := newTestHHConnector(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.poll(ctx, make(chan domain.RawSignal, 1)); err == nil {
+		t.Fatal("expected error on cancelled context")
 	}
 }
 
