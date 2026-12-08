@@ -53,6 +53,77 @@ func TestTGSessionPath(t *testing.T) {
 	}
 }
 
+func TestPositiveAPIID(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    int
+		wantErr bool
+	}{
+		{"valid", "12345", 12345, false},
+		{"minimum positive", "1", 1, false},
+		{"zero rejected", "0", 0, true},
+		{"negative rejected", "-5", 0, true},
+		{"non-numeric rejected", "abc", 0, true},
+		{"empty rejected", "", 0, true},
+		{"whitespace trimmed by caller", "  42  ", 42, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := positiveAPIID(tt.raw)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("positiveAPIID(%q) = %d, want error", tt.raw, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("positiveAPIID(%q): %v", tt.raw, err)
+			}
+			if got != tt.want {
+				t.Errorf("positiveAPIID(%q) = %d, want %d", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestListenAddr(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   string
+		want    string
+		wantErr bool
+	}{
+		{"unset uses default", "", ":8080", false},
+		{"whitespace uses default", "   ", ":8080", false},
+		{"explicit port", ":9090", ":9090", false},
+		{"host and port", "127.0.0.1:8080", "127.0.0.1:8080", false},
+		{"non-numeric port rejected", "foo:bar", "", true},
+		{"zero port rejected", ":0", "", true},
+		{"out-of-range port rejected", ":99999", "", true},
+		{"missing port rejected", "localhost", "", true},
+		{"empty port rejected", "localhost:", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("WS_ADDR", tt.value)
+			got, err := listenAddr()
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("listenAddr() = %q, want error", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("listenAddr(): %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("listenAddr() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRequireEnvAllPresent(t *testing.T) {
 	t.Setenv("TEST_ENV_A", "alpha")
 	t.Setenv("TEST_ENV_B", "beta")
