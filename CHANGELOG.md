@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - LLM HTTP client and qualifier context timeouts aligned to 60s so slow OpenAI-compatible models no longer get cut at 15s.
+- Startup config validation hardened: `TG_API_ID` must now be a positive integer (0/negative rejected) and `WS_ADDR` is parsed and port-validated (`1..65535`) before any external dependency is contacted.
+- `GET /readyz` bounds its total response time: a checker that ignores the per-check context can no longer hang the handler — unfinished checks report `"timeout"` and the endpoint returns `503`; results are encoded from a mutex-guarded snapshot so late checkers cannot race JSON encoding.
+- `store.Init` sets `SetConnMaxIdleTime(2m)` so idle pooled connections recycle ahead of the 5m lifetime cap.
+- `apiFetch` enforces a 15s timeout via an internal `AbortController` (caller-supplied `init.signal` aborts are forwarded), so a hung request can no longer pin UI mutation buttons disabled.
+- `Dockerfile` gains a `HEALTHCHECK` on `/healthz` (busybox `wget`, same probe as compose) for non-compose `docker run` usage; `docker-compose.yml` adds `restart: unless-stopped` to `engine`, `postgres`, and `redis`; `.dockerignore` now excludes `.vscode/`, `*.log`, `tmp/`, and `.env.*` variants (keeping `!.env.example`).
 
 ### Fixed
 
@@ -41,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/smoke.ps1` distinguishes request vs. validation failures, reports HTTP status codes, validates `BaseUrl`, asserts `/api/v1/sources` returns a JSON array, and trims parameters.
 - CI parity: frontend job now runs `npm ci` + `npm run lint` before build; backend job gates on `gofmt -l` and `go vet ./...`; `docker-compose.yml` treats `.env` as optional (`required: false`).
 - README package trees (EN/RU/ES/ZH-CN) updated to include `internal/controlplane` and `internal/metrics`; all relative doc links verified.
+- WebSocket hub shutdown race: `register`/`unregister` sends are now select-guarded against hub shutdown and `closeAll` is coordinated via a `done` channel, so a client connecting during shutdown can no longer leak a goroutine; `qualifier` runtime dependency swapped to `atomic.Pointer` with nil-safe getters to close a pre-`Run` data race.
+- DLQ worker `nextRetryAt` clamps negative `retry_count` to 0 — a corrupt negative value previously caused a negative bit-shift panic that silently killed the retry worker.
+- `PreFilter` budget parsing now strips all Unicode whitespace (`unicode.IsSpace`) and the capture class includes `\p{Zs}`, closing evasion via tab/NBSP-separated amounts like `"4\t000 руб"` or `"4 000 руб"`; Atoi-overflow still passes as non-low-budget.
+- `SourceManager.start()` double-checks the `running` map under `mu` before invoking the connector factory, so `SetEnabled(true)` on an already-running source no longer builds and discards a connector.
+- UI hardening: inspector lead URLs are validated to `http(s)` only (no `javascript:`/empty `href` injection from scraped payloads), source create/toggle/delete handlers use a synchronous in-flight ref guard against same-tick double submits, and dead `utils/constants.ts` was removed.
+- Test coverage expanded: WS hub shutdown rejection (`api`), DLQ worker ordering/backoff/cancel/negative-count (`dlq`), breaker HalfOpen visibility/cooldown boundary/concurrent stress (`pkg/breaker`), prefilter unicode/budget edge cases and dedup key normalization plus dead-Redis `Run` (`lane`), source-manager and settings-store concurrency/error-injection (`controlplane`), engine env/listen-addr validation (`cmd/engine`), readyz ctx-ignoring checker timeout (`api`), and RSS/HH/Reddit malformed-payload/HTTP-error/cancel paths (`onramp`).
 
 ## [1.0.0] — 2026-11-23
 
