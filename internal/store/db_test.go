@@ -13,6 +13,20 @@ import (
 	"ovd/internal/domain"
 )
 
+// Init rejects invalid arguments before touching initOnce, so these
+// cases are safe to run in any order and never open a real connection.
+func TestInitValidation(t *testing.T) {
+	if _, err := Init(nil, "postgres://localhost/db"); err == nil {
+		t.Error("Init(nil ctx) returned nil error, want non-nil")
+	}
+	if _, err := Init(context.Background(), ""); err == nil {
+		t.Error("Init(empty DATABASE_URL) returned nil error, want non-nil")
+	}
+	if _, err := Init(context.Background(), "   "); err == nil {
+		t.Error("Init(whitespace DATABASE_URL) returned nil error, want non-nil")
+	}
+}
+
 func TestPingNilDB(t *testing.T) {
 	if err := Ping(context.Background(), nil); err == nil {
 		t.Fatal("Ping with nil db returned nil error, want non-nil")

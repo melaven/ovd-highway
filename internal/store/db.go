@@ -41,6 +41,7 @@ func Init(ctx context.Context, databaseURL string) (*sql.DB, error) {
 		db.SetMaxOpenConns(25)
 		db.SetMaxIdleConns(10)
 		db.SetConnMaxLifetime(5 * time.Minute)
+		db.SetConnMaxIdleTime(2 * time.Minute)
 
 		pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
 		defer cancel()
