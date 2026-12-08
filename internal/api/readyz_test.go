@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestReadyzHandler(t *testing.T) {
@@ -87,5 +88,40 @@ func TestReadyzHandler(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A checker that ignores ctx must not hang the handler: after
+// readyzResponseTimeout the response reports it as "timeout" with 503.
+// The fake is unblocked in Cleanup so its goroutine exits cleanly.
+func TestReadyzHandlerCheckerIgnoringCtx(t *testing.T) {
+	old := readyzResponseTimeout
+	readyzResponseTimeout = 50 * time.Millisecond
+	defer func() { readyzResponseTimeout = old }()
+
+	unblock := make(chan struct{})
+	t.Cleanup(func() { close(unblock) })
+	// Truly ignores ctx: only the cleanup channel releases it.
+	stubborn := func(context.Context) error {
+		<-unblock
+		return nil
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	ReadyzHandler(map[string]ReadinessChecker{"postgres": stubborn})(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503; body=%s", rec.Code, rec.Body.String())
+	}
+	var body readyResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Status != "not_ready" {
+		t.Fatalf("status field = %q, want not_ready", body.Status)
+	}
+	if got := body.Checks["postgres"]; got != "timeout" {
+		t.Fatalf("checks[postgres] = %q, want timeout", got)
 	}
 }
