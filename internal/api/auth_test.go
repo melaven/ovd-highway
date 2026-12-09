@@ -54,6 +54,10 @@ func TestBearerAuthRejectsMissingAndWrongToken(t *testing.T) {
 		{"missing", ""},
 		{"wrong", "Bearer wrong"},
 		{"wrong scheme", "Basic secret"},
+		{"bare prefix", "Bearer"},
+		{"lowercase scheme", "bearer secret"},
+		{"trailing space", "Bearer secret "},
+		{"empty credential", "Bearer "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/sources", nil)

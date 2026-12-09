@@ -3,6 +3,8 @@ package api
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -115,6 +117,12 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	if err := dec.Decode(v); err != nil {
 		WriteError(w, http.StatusBadRequest, "invalid JSON body")
 		return err
+	}
+	// A second successful decode means trailing data or a second top-level
+	// value followed the object — reject it instead of silently ignoring.
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		WriteError(w, http.StatusBadRequest, "invalid JSON body: trailing data")
+		return errors.New("json body has trailing data")
 	}
 	return nil
 }
