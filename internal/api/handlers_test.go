@@ -72,6 +72,55 @@ func TestDecodeJSONBodyTooLarge(t *testing.T) {
 	}
 }
 
+func TestDecodeJSONEmptyBody(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(""))
+
+	var got decodeTarget
+	if err := DecodeJSON(rec, req, &got); err == nil {
+		t.Fatal("DecodeJSON accepted empty body")
+	}
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestDecodeJSONTrailingDataRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"garbage", `{"name":"a","n":1} trailing`},
+		{"second value", `{"name":"a","n":1} {"name":"b"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(tc.body))
+
+			var got decodeTarget
+			if err := DecodeJSON(rec, req, &got); err == nil {
+				t.Fatal("DecodeJSON accepted trailing data")
+			}
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+		})
+	}
+}
+
+func TestDecodeJSONTrailingWhitespaceAllowed(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader("{\"name\":\"a\",\"n\":1}  \n\t "))
+
+	var got decodeTarget
+	if err := DecodeJSON(rec, req, &got); err != nil {
+		t.Fatalf("DecodeJSON rejected trailing whitespace: %v", err)
+	}
+	if got.Name != "a" || got.N != 1 {
+		t.Fatalf("decoded = %+v", got)
+	}
+}
+
 func TestWriteJSON(t *testing.T) {
 	rec := httptest.NewRecorder()
 	WriteJSON(rec, http.StatusCreated, map[string]string{"ok": "yes"})
