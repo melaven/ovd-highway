@@ -17,6 +17,8 @@ const env = (import.meta as { env?: Record<string, string | undefined> }).env;
 
 const TOKEN_KEY = 'ovd_admin_token';
 const API_BASE = (env?.VITE_API_BASE?.trim() || '/api/v1').replace(/\/+$/, '');
+// Bound every request so a hung connection cannot pin mutation UI forever.
+const API_TIMEOUT_MS = 15_000;
 
 function defaultWsBaseUrl(): string {
   const configured = env?.VITE_WS_URL?.trim();
@@ -98,11 +100,29 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
+  // Internal controller enforces the timeout even when the caller passes
+  // init.signal — both abort sources are forwarded to the fetch signal.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const upstream = init.signal ?? null;
+  const onUpstreamAbort = () => controller.abort();
+  if (upstream) {
+    if (upstream.aborted) controller.abort();
+    else upstream.addEventListener('abort', onUpstreamAbort, { once: true });
+  }
+
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
   } catch {
     return { ok: false, status: 0, message: 'network error' };
+  } finally {
+    clearTimeout(timer);
+    upstream?.removeEventListener('abort', onUpstreamAbort);
   }
 
   if (res.status === 401) {

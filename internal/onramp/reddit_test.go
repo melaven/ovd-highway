@@ -4,10 +4,40 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"ovd/internal/domain"
 )
+
+// newTestRedditConnector points a connector (and its token manager) at
+// an httptest server with static test credentials.
+func newTestRedditConnector(t *testing.T, handler http.HandlerFunc) *RedditConnector {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	c := NewRedditConnector()
+	c.client = srv.Client()
+	c.tokens.client = srv.Client()
+	c.tokens.tokenURL = srv.URL + "/api/v1/access_token"
+	c.tokens.clientID = "test-client-id"
+	c.tokens.clientSecret = "test-client-secret"
+	c.tokens.user = "melaven"
+	c.endpoint = srv.URL + "/r/forhire/new.json"
+	return c
+}
+
+// okTokenHandler serves a valid token response; postsHandler serves the
+// posts listing. Handy default for tests that only exercise the posts leg.
+func okTokenHandler(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/access_token" {
+			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer","expires_in":3600}`))
+			return
+		}
+		next(w, r)
+	}
+}
 
 func TestRedditConnectorPollsHiringPosts(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,5 +104,56 @@ func TestRedditConnectorPollsHiringPosts(t *testing.T) {
 	}
 	if got[0].Text != "[Hiring] Go engineer\nBuild an API" {
 		t.Errorf("signal text = %q", got[0].Text)
+	}
+}
+
+func TestRedditConnectorTokenEndpointError(t *testing.T) {
+	c := newTestRedditConnector(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "reddit auth down", http.StatusInternalServerError)
+	})
+	err := c.poll(context.Background(), make(chan domain.RawSignal, 1))
+	if err == nil || !strings.Contains(err.Error(), "access token") {
+		t.Fatalf("expected token error, got %v", err)
+	}
+}
+
+func TestRedditConnectorTokenMalformedJSON(t *testing.T) {
+	c := newTestRedditConnector(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("not json"))
+	})
+	err := c.poll(context.Background(), make(chan domain.RawSignal, 1))
+	if err == nil {
+		t.Fatal("expected error on malformed token response")
+	}
+}
+
+func TestRedditConnectorPostsHTTPError(t *testing.T) {
+	c := newTestRedditConnector(t, okTokenHandler(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "rate limited", http.StatusTooManyRequests)
+	}))
+	err := c.poll(context.Background(), make(chan domain.RawSignal, 1))
+	if err == nil || !strings.Contains(err.Error(), "HTTP status 429") {
+		t.Fatalf("expected HTTP 429 error, got %v", err)
+	}
+}
+
+func TestRedditConnectorPostsMalformedJSON(t *testing.T) {
+	c := newTestRedditConnector(t, okTokenHandler(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html>oops</html>"))
+	}))
+	err := c.poll(context.Background(), make(chan domain.RawSignal, 1))
+	if err == nil || !strings.Contains(err.Error(), "decode Reddit posts") {
+		t.Fatalf("expected decode error, got %v", err)
+	}
+}
+
+func TestRedditConnectorPollCancelledContext(t *testing.T) {
+	c := newTestRedditConnector(t, okTokenHandler(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"children":[]}}`))
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.poll(ctx, make(chan domain.RawSignal, 1)); err == nil {
+		t.Fatal("expected error on cancelled context")
 	}
 }

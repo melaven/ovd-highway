@@ -18,7 +18,7 @@
 
 ## Overview
 
-OVD HIGHWAY is a multi-protocol system for collecting and AI-qualifying leads from multiple sources — **Telegram (MTProto)**, **Reddit (OAuth2)**, and **HeadHunter API** — paired with a real-time high-density `100vh` telemetry workbench.
+OVD HIGHWAY is a multi-protocol system for collecting and AI-qualifying leads from multiple sources — **Telegram (MTProto)**, **Reddit (OAuth2)**, **HeadHunter API**, and **RSS/Atom feeds** — paired with a real-time high-density `100vh` telemetry workbench.
 
 It is designed around a **zero-blocking pipeline**: ingestion connectors never stall on downstream processing, failed LLM calls are dead-lettered and retried, and every qualified lead is persisted and streamed to the operator UI over WebSockets.
 
@@ -28,7 +28,7 @@ It is designed around a **zero-blocking pipeline**: ingestion connectors never s
 
 ![OVD Highway Architecture](./docs/architecture.svg)
 
-- **Onramp** — ingestion entry points: Telegram MTProto listener, Reddit OAuth2 poller, HeadHunter vacancies API
+- **Onramp** — ingestion entry points: Telegram MTProto listener, Reddit OAuth2 poller, HeadHunter vacancies API, RSS/Atom feed poller
 - **Lane** — deterministic pre-filter, Redis deduplication (`SHA-256 SETNX`), LLM triage, circuit breaker
 - **Exit** — PostgreSQL persistence, WebSocket broadcast to the React telemetry shell, Telegram alerts & pitch actions
 
@@ -49,7 +49,7 @@ See the full diagram in [`docs/architecture.svg`](./docs/architecture.svg).
 ovd-highway/
 ├── cmd/engine/          # Go engine entrypoint
 ├── internal/
-│   ├── onramp/          # Connectors: mtproto, reddit (OAuth2), hh
+│   ├── onramp/          # Connectors: mtproto, reddit (OAuth2), hh, rss
 │   ├── lane/            # Processing: dedup, prefilter, LLM triage
 │   ├── exit/            # Output: Telegram notifier
 │   ├── pipeline/        # prefilter + dlq packages
@@ -71,7 +71,7 @@ ovd-highway/
 
 ```bash
 go mod tidy
-go run cmd/engine/main.go
+go run ./cmd/engine
 ```
 
 Required environment variables are documented in [`.env.example`](./.env.example) (database, Redis, LLM, Telegram, Reddit OAuth2 credentials).
@@ -91,6 +91,10 @@ See also [`ui/README.md`](./ui/README.md) for dashboard details.
 
 ```bash
 go test -race ./...
+
+cd ui
+npm run lint     # oxlint
+npm run build    # tsc -b && vite build
 ```
 
 GitHub Actions runs backend tests with the race detector, cross-compiles the Linux binary, and builds the UI on every push/PR to `main` — see [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).

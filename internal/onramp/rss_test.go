@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"ovd/internal/domain"
 )
@@ -144,6 +145,74 @@ func TestRSSConnectorPollErrors(t *testing.T) {
 		c := NewRSSConnectorFor(srv.URL)
 		if err := c.poll(context.Background(), make(chan domain.RawSignal, 1)); err == nil {
 			t.Fatal("expected XML decode error")
+		}
+	})
+
+	t.Run("valid feed with zero items", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>`))
+		}))
+		defer srv.Close()
+
+		c := NewRSSConnectorFor(srv.URL)
+		signals := make(chan domain.RawSignal, 1)
+		if err := c.poll(context.Background(), signals); err != nil {
+			t.Fatalf("poll: %v", err)
+		}
+		select {
+		case sig := <-signals:
+			t.Fatalf("unexpected signal: %+v", sig)
+		default:
+		}
+	})
+
+	t.Run("pre-cancelled context", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel/></rss>`))
+		}))
+		defer srv.Close()
+
+		c := NewRSSConnectorFor(srv.URL)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := c.poll(ctx, make(chan domain.RawSignal, 1)); err == nil {
+			t.Fatal("expected error on cancelled context")
+		}
+	})
+
+	// Mid-request cancellation: the handler blocks until the request
+	// context ends so srv.Close() never waits on a live handler.
+	t.Run("cancel mid-request", func(t *testing.T) {
+		entered := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			close(entered)
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+
+		c := NewRSSConnectorFor(srv.URL)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		done := make(chan error, 1)
+		go func() {
+			done <- c.poll(ctx, make(chan domain.RawSignal, 1))
+		}()
+
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("server handler was not reached")
+		}
+		cancel()
+
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("expected error after mid-request cancel")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("poll did not return after cancel")
 		}
 	})
 }

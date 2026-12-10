@@ -172,8 +172,22 @@ func (m *SourceManager) Shutdown() {
 }
 
 // start registers and launches the connector goroutine for src.
-// It is a no-op when the source is already running.
+// It is a no-op when the source is already running. The running-map
+// check runs before the connector build so repeat calls do not waste a
+// factory invocation, and again under the lock to close the race with a
+// concurrent start of the same source.
 func (m *SourceManager) start(src Source) error {
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		return errors.New("source manager is shut down")
+	}
+	if _, ok := m.running[src.ID]; ok {
+		m.mu.Unlock()
+		return nil
+	}
+	m.mu.Unlock()
+
 	var conn onramp.Connector
 	if src.Type == SourceTypeTG {
 		if m.tg == nil {

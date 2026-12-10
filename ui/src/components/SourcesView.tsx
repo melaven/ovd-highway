@@ -56,6 +56,9 @@ export default function SourcesView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
+  // Synchronous guard: `busy` state only disables buttons after re-render,
+  // so double-clicks/Enter repeats in the same tick need a ref check.
+  const inFlightRef = useRef(false);
 
   // Pending flash timers must not fire setState after unmount.
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
@@ -86,33 +89,51 @@ export default function SourcesView({
   };
 
   const handleAdd = async () => {
+    if (inFlightRef.current) return;
     const t = target.trim();
     if (!t) {
       flash('Target is required', true);
       return;
     }
+    inFlightRef.current = true;
     setBusy('add');
     setError(null);
-    const payload: CreateSourcePayload = { type, target: t };
-    const ok = handleResult('Source added')(await createSource(payload));
-    setBusy(null);
-    if (ok) setTarget('');
+    try {
+      const payload: CreateSourcePayload = { type, target: t };
+      const ok = handleResult('Source added')(await createSource(payload));
+      if (ok) setTarget('');
+    } finally {
+      inFlightRef.current = false;
+      setBusy(null);
+    }
   };
 
   const handleToggle = async (s: Source) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusy(`toggle-${s.id}`);
     setError(null);
-    handleResult(s.enabled ? 'Source paused' : 'Source resumed')(
-      await updateSource(s.id, { enabled: !s.enabled }),
-    );
-    setBusy(null);
+    try {
+      handleResult(s.enabled ? 'Source paused' : 'Source resumed')(
+        await updateSource(s.id, { enabled: !s.enabled }),
+      );
+    } finally {
+      inFlightRef.current = false;
+      setBusy(null);
+    }
   };
 
   const handleDelete = async (s: Source) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusy(`del-${s.id}`);
     setError(null);
-    handleResult('Source deleted')(await deleteSource(s.id));
-    setBusy(null);
+    try {
+      handleResult('Source deleted')(await deleteSource(s.id));
+    } finally {
+      inFlightRef.current = false;
+      setBusy(null);
+    }
   };
 
   return (

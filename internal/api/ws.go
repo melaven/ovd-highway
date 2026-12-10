@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -34,6 +35,8 @@ type Hub struct {
 	broadcast  chan []byte
 	register   chan *wsClient
 	unregister chan *wsClient
+	done       chan struct{}
+	doneOnce   sync.Once
 	clients    map[*wsClient]struct{}
 }
 
@@ -41,8 +44,9 @@ func NewHub(log *slog.Logger) *Hub {
 	return &Hub{
 		log:        log.With("component", "ws_hub"),
 		broadcast:  make(chan []byte, controlBufSize),
-		register:   make(chan *wsClient, controlBufSize),
+		register:   make(chan *wsClient),
 		unregister: make(chan *wsClient, controlBufSize),
+		done:       make(chan struct{}),
 		clients:    make(map[*wsClient]struct{}),
 	}
 }
@@ -50,7 +54,13 @@ func NewHub(log *slog.Logger) *Hub {
 // Run processes client lifecycle and broadcast events until ctx is done.
 // All map mutations happen here, so the Hub is safe for concurrent use.
 func (h *Hub) Run(ctx context.Context) {
-	defer h.closeAll()
+	defer func() {
+		// Close done before draining clients so pending register/unregister
+		// senders wake up and bail out instead of enqueueing into channels
+		// no one will ever read again.
+		h.doneOnce.Do(func() { close(h.done) })
+		h.closeAll()
+	}()
 
 	for {
 		select {
@@ -130,7 +140,17 @@ func ServeWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 		send: make(chan []byte, sendBufSize),
 	}
 
-	hub.register <- c
+	// register is unbuffered: the send only completes while Run is actively
+	// receiving, so a client can never be queued for a hub that already shut
+	// down. After shutdown, done is closed and we reject the connection.
+	select {
+	case hub.register <- c:
+	case <-hub.done:
+		if err := conn.Close(); err != nil {
+			hub.log.Warn("ws close after hub shutdown failed", "err", err)
+		}
+		return
+	}
 	go c.writePump()
 	go c.readPump()
 }
@@ -143,7 +163,10 @@ type wsClient struct {
 
 func (c *wsClient) readPump() {
 	defer func() {
-		c.hub.unregister <- c
+		select {
+		case c.hub.unregister <- c:
+		case <-c.hub.done:
+		}
 		c.conn.Close()
 	}()
 

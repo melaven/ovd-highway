@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -40,14 +41,17 @@ type SettingsProvider interface {
 }
 
 type Qualifier struct {
-	llm            Completer
-	workers        int
-	timeout        time.Duration
-	log            *slog.Logger
-	releaser       SignalReleaser
-	breaker        *breaker.Breaker
-	failureHandler FailureHandler
-	settings       SettingsProvider
+	llm      Completer
+	workers  int
+	timeout  time.Duration
+	log      *slog.Logger
+	releaser SignalReleaser
+	// breaker, failureHandler and settings are read by every worker and by
+	// RetrySignal while Run is active, so they are swapped atomically. The
+	// setters must still be called before Run starts (see doc comments).
+	breaker        atomic.Pointer[breaker.Breaker]
+	failureHandler atomic.Pointer[FailureHandler]
+	settings       atomic.Pointer[SettingsProvider]
 }
 
 type SignalReleaser interface {
@@ -79,39 +83,67 @@ func NewQualifier(llm Completer, workers int, timeout time.Duration, log *slog.L
 		workers: workers,
 		timeout: timeout,
 		log:     log,
-		breaker: breaker.New(breaker.Options{}),
 	}
+	q.breaker.Store(breaker.New(breaker.Options{}))
 	if len(releasers) == 1 {
 		q.releaser = releasers[0]
 	}
 	return q, nil
 }
 
+// breakerNow returns the active circuit breaker, or nil if the Qualifier
+// was not built via NewQualifier.
+func (q *Qualifier) breakerNow() *breaker.Breaker {
+	return q.breaker.Load()
+}
+
+// failureHandlerNow returns the active DLQ failure handler, or nil when
+// none is wired.
+func (q *Qualifier) failureHandlerNow() FailureHandler {
+	if h := q.failureHandler.Load(); h != nil {
+		return *h
+	}
+	return nil
+}
+
+// settingsNow returns the active settings provider, or nil when none is
+// wired.
+func (q *Qualifier) settingsNow() SettingsProvider {
+	if p := q.settings.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
 // SetFailureHandler wires the DLQ handler for terminal LLM failures.
 // When set, it takes precedence over the dedup SignalReleaser for
 // retryable failures because it also archives the payload.
+// Must be called before Run; calls concurrent with Run are safe but
+// only guaranteed to take effect for evaluations that start afterwards.
 func (q *Qualifier) SetFailureHandler(h FailureHandler) {
-	q.failureHandler = h
+	q.failureHandler.Store(&h)
 }
 
 // SetSettingsProvider wires the live control-plane settings source.
 // Pass nil to revert to the built-in defaults.
+// Must be called before Run.
 func (q *Qualifier) SetSettingsProvider(p SettingsProvider) {
-	q.settings = p
+	q.settings.Store(&p)
 }
 
 // SetBreaker overrides the default circuit breaker (tests).
+// Must be called before Run.
 func (q *Qualifier) SetBreaker(b *breaker.Breaker) {
 	if b != nil {
-		q.breaker = b
+		q.breaker.Store(b)
 	}
 }
 
 // systemPromptNow resolves the prompt for the next LLM call.
 func (q *Qualifier) systemPromptNow() string {
-	if q.settings != nil {
-		if p := strings.TrimSpace(q.settings.SystemPrompt()); p != "" {
-			return p
+	if p := q.settingsNow(); p != nil {
+		if prompt := strings.TrimSpace(p.SystemPrompt()); prompt != "" {
+			return prompt
 		}
 	}
 	return systemPrompt
@@ -120,8 +152,8 @@ func (q *Qualifier) systemPromptNow() string {
 // minScoreThresholdNow resolves the acceptance threshold on the 1-10
 // score scale. Defaults to minProposal when no provider is wired.
 func (q *Qualifier) minScoreThresholdNow() float64 {
-	if q.settings != nil {
-		if t := q.settings.MinScoreThreshold(); t >= 0 {
+	if p := q.settingsNow(); p != nil {
+		if t := p.MinScoreThreshold(); t >= 0 {
 			return t
 		}
 	}
@@ -167,7 +199,7 @@ func (q *Qualifier) worker(ctx context.Context, id int, in <-chan domain.RawSign
 					return nil
 				}
 				transient := isRetryable(err) || errors.Is(err, breaker.ErrOpen)
-				if transient && q.failureHandler != nil {
+				if transient && q.failureHandlerNow() != nil {
 					q.archiveFailure(ctx, log, sig, err)
 				} else if transient && q.releaser != nil {
 					if releaseErr := q.releaser.Release(ctx, sig); releaseErr != nil {
@@ -300,8 +332,10 @@ func (q *Qualifier) archiveFailure(ctx context.Context, log *slog.Logger, sig do
 		log.Error("marshal signal for dlq failed", "signal_id", sig.ID, "err", err)
 		return
 	}
-	if err := q.failureHandler.HandleLLMFailure(ctx, sig.Source, payload, DedupKey(sig), cause.Error()); err != nil {
-		log.Error("dlq handle failure failed", "signal_id", sig.ID, "err", err)
+	if h := q.failureHandlerNow(); h != nil {
+		if err := h.HandleLLMFailure(ctx, sig.Source, payload, DedupKey(sig), cause.Error()); err != nil {
+			log.Error("dlq handle failure failed", "signal_id", sig.ID, "err", err)
+		}
 	}
 }
 
@@ -310,7 +344,11 @@ func (q *Qualifier) callOnce(ctx context.Context, text, jobType string) (string,
 	defer cancel()
 	var raw string
 	var callErr error
-	err := q.breaker.Execute(func() error {
+	b := q.breakerNow()
+	if b == nil {
+		return "", errors.New("qualifier: circuit breaker not initialized")
+	}
+	err := b.Execute(func() error {
 		var e error
 		raw, e = q.llm.Complete(ctx, q.systemPromptNow(), userMessage(text, jobType))
 		callErr = e

@@ -18,3 +18,10 @@ engine.exe
 docs
 scripts
 migrations
+
+.vscode/
+*.log
+tmp/
+.env.*
+!.env.example
+ui/.env.*

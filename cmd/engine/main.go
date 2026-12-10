@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -64,6 +65,38 @@ func tgSessionPath() string {
 	return "session.json"
 }
 
+// positiveAPIID parses TG_API_ID. Telegram app IDs are positive
+// integers; zero and negatives fail fast here instead of inside gotd.
+func positiveAPIID(raw string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return 0, fmt.Errorf("parse TG_API_ID: %w", err)
+	}
+	if n <= 0 {
+		return 0, fmt.Errorf("TG_API_ID must be a positive integer, got %d", n)
+	}
+	return n, nil
+}
+
+// listenAddr resolves WS_ADDR: unset or blank falls back to ":8080".
+// SplitHostPort alone accepts non-numeric ports ("foo:bar" parses), so
+// the port is validated explicitly to fail fast at startup.
+func listenAddr() (string, error) {
+	addr := strings.TrimSpace(os.Getenv("WS_ADDR"))
+	if addr == "" {
+		return ":8080", nil
+	}
+	_, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("invalid WS_ADDR %q: %w", addr, err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return "", fmt.Errorf("invalid WS_ADDR %q: port must be an integer in 1-65535", addr)
+	}
+	return addr, nil
+}
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("engine terminated", "err", err)
@@ -94,13 +127,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	apiID, err := strconv.Atoi(env["TG_API_ID"])
+	apiID, err := positiveAPIID(env["TG_API_ID"])
 	if err != nil {
-		return fmt.Errorf("parse TG_API_ID: %w", err)
+		return err
 	}
 	adminID, err := strconv.ParseInt(env["ADMIN_TG_ID"], 10, 64)
 	if err != nil {
 		return fmt.Errorf("parse ADMIN_TG_ID: %w", err)
+	}
+
+	// Validate the listen address up front so a malformed WS_ADDR fails
+	// before any external dependency is contacted.
+	wsAddr, err := listenAddr()
+	if err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -273,11 +313,6 @@ func run() error {
 	g.Go(func() error {
 		return dlqWorker.Run(gctx)
 	})
-
-	wsAddr := os.Getenv("WS_ADDR")
-	if wsAddr == "" {
-		wsAddr = ":8080"
-	}
 
 	adminToken := os.Getenv("ADMIN_API_TOKEN")
 	if adminToken == "" {

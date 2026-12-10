@@ -13,7 +13,7 @@ export function normalizeLeadStatus(value: unknown): LeadStatus {
 
 export interface QualifiedLead {
   id: string;
-  source: 'mtproto' | 'habr' | 'web' | 'reddit' | 'hh' | 'rss' | string;
+  source: string;
   origin_name: string;
   title: string;
   body: string;
@@ -26,7 +26,7 @@ export interface QualifiedLead {
   tech_stack: string[];
   pain_summary: string;
   draft_proposal: string;
-  job_type?: 'freelance' | 'vacancy' | string;
+  job_type?: string;
   status: LeadStatus;
 }
 

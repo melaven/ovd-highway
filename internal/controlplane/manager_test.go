@@ -27,6 +27,8 @@ type fakeRepo struct {
 	sources  map[string]Source
 	leads    map[string]LeadPatchResult
 	settings EngineSettings
+	getErr   error
+	putErr   error
 }
 
 func newFakeRepo() *fakeRepo {
@@ -88,6 +90,9 @@ func (r *fakeRepo) DeleteSource(_ context.Context, id string) error {
 func (r *fakeRepo) GetSettings(context.Context) (EngineSettings, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.getErr != nil {
+		return EngineSettings{}, r.getErr
+	}
 	return r.settings, nil
 }
 
@@ -97,6 +102,9 @@ func (r *fakeRepo) PutSettings(_ context.Context, s EngineSettings) (EngineSetti
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.putErr != nil {
+		return EngineSettings{}, r.putErr
+	}
 	r.settings = s
 	return s, nil
 }
@@ -454,6 +462,140 @@ func TestSourceManagerTGRequiresWhitelist(t *testing.T) {
 	_, err := mgr.Create(context.Background(), CreateSourcePayload{Type: SourceTypeTG, Target: "@x"})
 	if err == nil {
 		t.Fatal("Create tg source without whitelist should fail")
+	}
+}
+
+func TestSourceManagerSetEnabledNotFound(t *testing.T) {
+	repo := newFakeRepo()
+	out := make(chan domain.RawSignal, 8)
+	mgr := NewSourceManager(context.Background(), repo, out, newFakeTG(), (&fakeFactory{}).build, discardLog())
+	defer mgr.Shutdown()
+
+	if _, err := mgr.SetEnabled(context.Background(), "missing", true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetEnabled(missing) err = %v, want ErrNotFound", err)
+	}
+	if _, err := mgr.SetEnabled(context.Background(), "missing", false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetEnabled(missing, false) err = %v, want ErrNotFound", err)
+	}
+	if err := mgr.Delete(context.Background(), "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Delete(missing) err = %v, want ErrNotFound", err)
+	}
+}
+
+// SetEnabled(true) on an already-running source must be a no-op: the
+// running map short-circuits start() so no second connector is built.
+func TestSourceManagerSetEnabledAlreadyRunning(t *testing.T) {
+	repo := newFakeRepo()
+	repo.seed(testSource("hh-1", SourceTypeHH, "golang", true))
+
+	factory := &fakeFactory{}
+	out := make(chan domain.RawSignal, 8)
+	mgr := NewSourceManager(context.Background(), repo, out, newFakeTG(), factory.build, discardLog())
+	defer mgr.Shutdown()
+
+	if err := mgr.Hydrate(context.Background()); err != nil {
+		t.Fatalf("Hydrate: %v", err)
+	}
+	conn := factory.latestByName("hh:golang")
+	if conn == nil {
+		t.Fatal("connector was not created")
+	}
+	waitChan(t, conn.started, "connector start")
+
+	src, err := mgr.SetEnabled(context.Background(), "hh-1", true)
+	if err != nil {
+		t.Fatalf("SetEnabled(true) on running source: %v", err)
+	}
+	if !src.Enabled {
+		t.Error("SetEnabled returned disabled source")
+	}
+
+	// Repeat the call: start() must short-circuit on the running map
+	// before invoking the factory, so no second connector is built.
+	if _, err := mgr.SetEnabled(context.Background(), "hh-1", true); err != nil {
+		t.Fatalf("second SetEnabled(true): %v", err)
+	}
+	if got := factory.count(); got != 1 {
+		t.Fatalf("factory builds = %d, want 1 (no duplicate connector construction)", got)
+	}
+
+	mgr.mu.Lock()
+	running := len(mgr.running)
+	mgr.mu.Unlock()
+	if running != 1 {
+		t.Fatalf("running sources = %d, want 1", running)
+	}
+}
+
+// After Shutdown the manager rejects new work but stays consistent:
+// Create rolls back its row, SetEnabled reverts the flag, and Delete
+// still removes the persisted row.
+func TestSourceManagerOpsAfterShutdown(t *testing.T) {
+	repo := newFakeRepo()
+	repo.seed(testSource("hh-1", SourceTypeHH, "golang", false))
+
+	factory := &fakeFactory{}
+	out := make(chan domain.RawSignal, 8)
+	mgr := NewSourceManager(context.Background(), repo, out, newFakeTG(), factory.build, discardLog())
+	mgr.Shutdown()
+	mgr.Shutdown() // idempotent
+
+	if _, err := mgr.Create(context.Background(), CreateSourcePayload{Type: SourceTypeHH, Target: "new"}); err == nil {
+		t.Fatal("Create after Shutdown succeeded, want error")
+	}
+	if sources, _ := repo.ListSources(context.Background()); len(sources) != 1 {
+		t.Fatalf("repo sources = %d, want 1 (only the seeded row; Create rolled back)", len(sources))
+	}
+
+	if _, err := mgr.SetEnabled(context.Background(), "hh-1", true); err == nil {
+		t.Fatal("SetEnabled after Shutdown succeeded, want error")
+	}
+	if s, ok := repo.get("hh-1"); !ok || s.Enabled {
+		t.Fatalf("source after failed SetEnabled = %+v ok=%v, want disabled row kept", s, ok)
+	}
+
+	if err := mgr.Delete(context.Background(), "hh-1"); err != nil {
+		t.Fatalf("Delete after Shutdown: %v", err)
+	}
+	if _, ok := repo.get("hh-1"); ok {
+		t.Error("Delete after Shutdown left the row in repo")
+	}
+}
+
+// Concurrent mutations racing Shutdown must not deadlock or panic;
+// in-flight starts either complete before shutdown or fail cleanly.
+func TestSourceManagerConcurrentMutations(t *testing.T) {
+	repo := newFakeRepo()
+	factory := &fakeFactory{}
+	out := make(chan domain.RawSignal, 64)
+	mgr := NewSourceManager(context.Background(), repo, out, newFakeTG(), factory.build, discardLog())
+
+	const workers = 8
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			target := "t" + string(rune('a'+i))
+			src, err := mgr.Create(context.Background(), CreateSourcePayload{Type: SourceTypeHH, Target: target})
+			if err != nil {
+				return // shutdown may have won the race; rollback already ran
+			}
+			_, _ = mgr.SetEnabled(context.Background(), src.ID, false)
+			_ = mgr.Delete(context.Background(), src.ID)
+		}(i)
+	}
+
+	// Let mutations get underway, then shut down concurrently.
+	time.Sleep(5 * time.Millisecond)
+	mgr.Shutdown()
+
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("concurrent mutations deadlocked during Shutdown")
 	}
 }
 
