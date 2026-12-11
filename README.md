@@ -90,8 +90,23 @@ See also [`ui/README.md`](./ui/README.md) for dashboard details.
 ### Tests & CI
 
 ```bash
-go test -race ./...
+make verify          # fmt-check, vet, test-local, ui-lint, ui-build
+make test-local      # go test ./... (no -race / gcc required)
+make test-race       # go test -race ./... (CI parity; requires gcc)
+make smoke           # scripts/smoke.ps1 against a running engine
+```
 
+On Windows without a CGO/`gcc` toolchain (or on memory-constrained machines), run the backend checks directly without `-race`:
+
+```powershell
+gofmt -l cmd internal
+go vet -p 1 ./...
+$env:GOGC="30"; go test -p 1 -count=1 ./...
+```
+
+Frontend checks can also be run individually (`make ui-lint`, `make ui-build`):
+
+```bash
 cd ui
 npm run lint     # oxlint
 npm run build    # tsc -b && vite build
