@@ -16,6 +16,7 @@ import (
 
 	"ovd/internal/domain"
 	"ovd/internal/metrics"
+	"ovd/internal/pkg/breaker"
 )
 
 func TestSanitizeChannelInput(t *testing.T) {
@@ -307,5 +308,58 @@ func TestRunSessionClearsTGAPIOnExit(t *testing.T) {
 
 	if got := m.tgAPI.Load(); got != nil {
 		t.Fatalf("m.tgAPI.Load() after runSession exit = %v, want nil", got)
+	}
+}
+
+func TestRunWithBreakerDeadlineExceeded(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.breaker = breaker.New(breaker.Options{FailureThreshold: 1})
+	m.runSessionFn = func(context.Context, *telegram.Client, chan<- domain.RawSignal) error {
+		return context.DeadlineExceeded
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- m.runWithBreaker(ctx, nil, nil)
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for m.breaker.State() != breaker.Open {
+		if time.Now().After(deadline) {
+			t.Fatalf("breaker did not open on context.DeadlineExceeded; failures=%d state=%s", m.breaker.ConsecutiveFailures(), m.breaker.State())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+
+	if err := <-done; err != nil {
+		t.Fatalf("runWithBreaker() error = %v, want nil", err)
+	}
+	if got := m.breaker.ConsecutiveFailures(); got != 1 {
+		t.Fatalf("ConsecutiveFailures() = %d, want 1", got)
+	}
+}
+
+func TestRunWithBreakerParentCanceled(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.breaker = breaker.New(breaker.Options{FailureThreshold: 1})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	m.runSessionFn = func(context.Context, *telegram.Client, chan<- domain.RawSignal) error {
+		cancel()
+		return context.Canceled
+	}
+
+	if err := m.runWithBreaker(ctx, nil, nil); err != nil {
+		t.Fatalf("runWithBreaker() error = %v, want nil", err)
+	}
+	if got := m.breaker.ConsecutiveFailures(); got != 0 {
+		t.Fatalf("ConsecutiveFailures() = %d, want 0", got)
+	}
+	if got := m.breaker.State(); got != breaker.Closed {
+		t.Fatalf("breaker.State() = %s, want closed", got)
 	}
 }
