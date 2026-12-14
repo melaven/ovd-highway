@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 
 	"ovd/internal/domain"
@@ -267,5 +268,44 @@ func TestGroupedSeenCacheConcurrent(t *testing.T) {
 	}
 	if size > c.max {
 		t.Fatalf("cache size %d exceeds max %d", size, c.max)
+	}
+}
+
+func TestAddTargetAndRemoveTargetNotReady(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	ctx := context.Background()
+
+	if id, err := m.AddTarget(ctx, "testchan"); err == nil || id != 0 || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("AddTarget with nil tgAPI = (%d, %v), want (0, not ready error)", id, err)
+	}
+	if removed, err := m.RemoveTarget(ctx, "testchan"); err == nil || removed || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("RemoveTarget with nil tgAPI = (%v, %v), want (false, not ready error)", removed, err)
+	}
+
+	m.tgAPI.Store(&tg.Client{})
+	m.tgAPI.Store(nil)
+
+	if id, err := m.AddTarget(ctx, "testchan"); err == nil || id != 0 || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("AddTarget after Store(nil) = (%d, %v), want (0, not ready error)", id, err)
+	}
+	if removed, err := m.RemoveTarget(ctx, "testchan"); err == nil || removed || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("RemoveTarget after Store(nil) = (%v, %v), want (false, not ready error)", removed, err)
+	}
+}
+
+func TestRunSessionClearsTGAPIOnExit(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.tgAPI.Store(&tg.Client{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	client := telegram.NewClient(1, "hash", telegram.Options{})
+	out := make(chan domain.RawSignal, 1)
+
+	_ = m.runSession(ctx, client, out)
+
+	if got := m.tgAPI.Load(); got != nil {
+		t.Fatalf("m.tgAPI.Load() after runSession exit = %v, want nil", got)
 	}
 }

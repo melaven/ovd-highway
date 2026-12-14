@@ -205,6 +205,7 @@ func (m *MTProtoSource) runWithBreaker(ctx context.Context, client *telegram.Cli
 }
 
 func (m *MTProtoSource) runSession(ctx context.Context, client *telegram.Client, out chan<- domain.RawSignal) error {
+	defer m.tgAPI.Store(nil)
 	return client.Run(ctx, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
 		if err != nil {
