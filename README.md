@@ -142,3 +142,15 @@ This project is licensed under the [MIT License](./LICENSE) — © 2026 Maxim Ka
 - 𝕏: https://x.com
 -  Discord: `@melaven`
 -  Email: work.melaven@gmail.com
+
+## Self-Hosting (Docker)
+
+Tested on low-spec Linux hardware (Debian, 2 vCPU, 3 GB RAM + 3 GB swap).
+
+### Quick Start
+
+```bash
+git clone [https://github.com/melaven/ovd-highway.git](https://github.com/melaven/ovd-highway.git)
+cd ovd-highway
+docker compose up -d --build
+```
