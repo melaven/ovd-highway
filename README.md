@@ -154,3 +154,6 @@ git clone [https://github.com/melaven/ovd-highway.git](https://github.com/melave
 cd ovd-highway
 docker compose up -d --build
 ```
+
+### Notes
+- On hosts with restricted access to Docker Hub, configure `registry-mirrors` in `/etc/docker/daemon.json`.
