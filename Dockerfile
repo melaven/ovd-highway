@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: build the Control Plane SPA (Vite -> ui/dist).
-FROM node:20-alpine AS ui-build
+FROM node:20-slim AS ui-build
 WORKDIR /app/ui
 COPY ui/package.json ui/package-lock.json ./
-RUN npm ci
+RUN rm -f package-lock.json && npm install
 COPY ui/ ./
 RUN npm run build
 
