@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -210,7 +211,7 @@ func (c *wsClient) writePump() {
 	}
 }
 
-// checkOrigin allows non-browser clients (empty Origin) and localhost origins
+// checkOrigin allows non-browser clients (empty Origin) and loopback origins
 // for local dev. Additional origins can be allowlisted via WS_ALLOWED_ORIGINS
 // (comma-separated, exact match including scheme and port).
 func checkOrigin(r *http.Request) bool {
@@ -227,17 +228,16 @@ func checkOrigin(r *http.Request) bool {
 		}
 	}
 
-	for _, prefix := range []string{
-		"http://localhost:",
-		"https://localhost:",
-		"http://127.0.0.1:",
-		"https://127.0.0.1:",
-		"http://[::1]:",
-		"https://[::1]:",
-	} {
-		if strings.HasPrefix(origin, prefix) {
-			return true
-		}
+	u, err := url.Parse(origin)
+	if err != nil || u.User != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
 	}
 	return false
 }

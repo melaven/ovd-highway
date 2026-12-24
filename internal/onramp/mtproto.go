@@ -44,11 +44,12 @@ type MTProtoSource struct {
 	sessionFile string
 	log         *slog.Logger
 
-	allowedMu sync.RWMutex
-	allowed   map[int64]string // channelID -> username
-	tgAPI     atomic.Pointer[tg.Client]
-	breaker   *breaker.Breaker
-	grouped   *groupedSeenCache
+	allowedMu    sync.RWMutex
+	allowed      map[int64]string // channelID -> username
+	tgAPI        atomic.Pointer[tg.Client]
+	breaker      *breaker.Breaker
+	grouped      *groupedSeenCache
+	runSessionFn func(context.Context, *telegram.Client, chan<- domain.RawSignal) error
 }
 
 // groupedSeenTTL and groupedSeenMax bound the album dedup cache: album
@@ -173,13 +174,17 @@ const mtprotoReconnectDelay = 10 * time.Second
 // repeated session failures open the circuit and reconnects are paused
 // until the cooldown probe succeeds.
 func (m *MTProtoSource) runWithBreaker(ctx context.Context, client *telegram.Client, out chan<- domain.RawSignal) error {
+	run := m.runSession
+	if m.runSessionFn != nil {
+		run = m.runSessionFn
+	}
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
 		err := m.breaker.Execute(func() error {
-			runErr := m.runSession(ctx, client, out)
-			if errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded) {
+			runErr := run(ctx, client, out)
+			if ctx.Err() != nil {
 				return nil
 			}
 			return runErr
@@ -205,6 +210,7 @@ func (m *MTProtoSource) runWithBreaker(ctx context.Context, client *telegram.Cli
 }
 
 func (m *MTProtoSource) runSession(ctx context.Context, client *telegram.Client, out chan<- domain.RawSignal) error {
+	defer m.tgAPI.Store(nil)
 	return client.Run(ctx, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
 		if err != nil {

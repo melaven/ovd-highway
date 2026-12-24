@@ -77,13 +77,20 @@ function TokenLockForm({
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.15, ease: EASE }}
       className="glass-elevated relative w-full max-w-sm rounded-xl p-5"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="token-lock-title"
     >
       <div className="flex items-center justify-between mb-4">
-        <span className="flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+        <span
+          id="token-lock-title"
+          className="flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+        >
           <KeyRound className="w-4 h-4" strokeWidth={1.75} />
           Token Lock
         </span>
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close token lock"
           className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[rgba(141,153,174,0.1)] transition-colors duration-[120ms]"
@@ -98,10 +105,14 @@ function TokenLockForm({
         </p>
       )}
 
-      <label className="block font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
+      <label
+        htmlFor="token-lock-input"
+        className="block font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5"
+      >
         ADMIN_API_TOKEN
       </label>
       <input
+        id="token-lock-input"
         type="password"
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -115,6 +126,7 @@ function TokenLockForm({
 
       <div className="flex items-center gap-2">
         <button
+          type="button"
           onClick={handleSave}
           disabled={!value.trim()}
           className="flex-1 px-3 py-1.5 rounded-md bg-[rgba(141,153,174,0.18)] hover:bg-[rgba(141,153,174,0.26)] border border-[var(--glass-border-hover)] font-sans text-xs font-medium text-[var(--text-primary)] transition-colors duration-[120ms] ease-out disabled:opacity-40 disabled:cursor-not-allowed"
@@ -123,6 +135,7 @@ function TokenLockForm({
         </button>
         {hasAdminToken() && (
           <button
+            type="button"
             onClick={() => (confirmClear ? handleClear() : setConfirmClear(true))}
             className={`px-3 py-1.5 rounded-md border font-sans text-xs transition-colors duration-[120ms] ease-out ${
               confirmClear

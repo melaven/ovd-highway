@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 
 	"ovd/internal/domain"
 	"ovd/internal/metrics"
+	"ovd/internal/pkg/breaker"
 )
 
 func TestSanitizeChannelInput(t *testing.T) {
@@ -267,5 +269,97 @@ func TestGroupedSeenCacheConcurrent(t *testing.T) {
 	}
 	if size > c.max {
 		t.Fatalf("cache size %d exceeds max %d", size, c.max)
+	}
+}
+
+func TestAddTargetAndRemoveTargetNotReady(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	ctx := context.Background()
+
+	if id, err := m.AddTarget(ctx, "testchan"); err == nil || id != 0 || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("AddTarget with nil tgAPI = (%d, %v), want (0, not ready error)", id, err)
+	}
+	if removed, err := m.RemoveTarget(ctx, "testchan"); err == nil || removed || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("RemoveTarget with nil tgAPI = (%v, %v), want (false, not ready error)", removed, err)
+	}
+
+	m.tgAPI.Store(&tg.Client{})
+	m.tgAPI.Store(nil)
+
+	if id, err := m.AddTarget(ctx, "testchan"); err == nil || id != 0 || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("AddTarget after Store(nil) = (%d, %v), want (0, not ready error)", id, err)
+	}
+	if removed, err := m.RemoveTarget(ctx, "testchan"); err == nil || removed || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("RemoveTarget after Store(nil) = (%v, %v), want (false, not ready error)", removed, err)
+	}
+}
+
+func TestRunSessionClearsTGAPIOnExit(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.tgAPI.Store(&tg.Client{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	client := telegram.NewClient(1, "hash", telegram.Options{})
+	out := make(chan domain.RawSignal, 1)
+
+	_ = m.runSession(ctx, client, out)
+
+	if got := m.tgAPI.Load(); got != nil {
+		t.Fatalf("m.tgAPI.Load() after runSession exit = %v, want nil", got)
+	}
+}
+
+func TestRunWithBreakerDeadlineExceeded(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.breaker = breaker.New(breaker.Options{FailureThreshold: 1})
+	m.runSessionFn = func(context.Context, *telegram.Client, chan<- domain.RawSignal) error {
+		return context.DeadlineExceeded
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- m.runWithBreaker(ctx, nil, nil)
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for m.breaker.State() != breaker.Open {
+		if time.Now().After(deadline) {
+			t.Fatalf("breaker did not open on context.DeadlineExceeded; failures=%d state=%s", m.breaker.ConsecutiveFailures(), m.breaker.State())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+
+	if err := <-done; err != nil {
+		t.Fatalf("runWithBreaker() error = %v, want nil", err)
+	}
+	if got := m.breaker.ConsecutiveFailures(); got != 1 {
+		t.Fatalf("ConsecutiveFailures() = %d, want 1", got)
+	}
+}
+
+func TestRunWithBreakerParentCanceled(t *testing.T) {
+	m := newTestMTProtoSource(t)
+	m.breaker = breaker.New(breaker.Options{FailureThreshold: 1})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	m.runSessionFn = func(context.Context, *telegram.Client, chan<- domain.RawSignal) error {
+		cancel()
+		return context.Canceled
+	}
+
+	if err := m.runWithBreaker(ctx, nil, nil); err != nil {
+		t.Fatalf("runWithBreaker() error = %v, want nil", err)
+	}
+	if got := m.breaker.ConsecutiveFailures(); got != 0 {
+		t.Fatalf("ConsecutiveFailures() = %d, want 0", got)
+	}
+	if got := m.breaker.State(); got != breaker.Closed {
+		t.Fatalf("breaker.State() = %s, want closed", got)
 	}
 }
