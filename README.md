@@ -1,6 +1,6 @@
 # OVD // HIGHWAY
 
-**Zero-Blocking Multi-Protocol Opportunity Ingestion & AI Qualification Engine**
+**Multi-source lead ingestion and LLM qualification service**
 
 [![CI](https://github.com/melaven/ovd-highway/actions/workflows/ci.yml/badge.svg)](https://github.com/melaven/ovd-highway/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go)](https://go.dev)
@@ -9,18 +9,11 @@
 [![Redis](https://img.shields.io/badge/Redis-latest-DC382D?logo=redis)](https://redis.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-<p align="center">
-  <a href="./README.md">English</a> ·
-  <a href="./docs/README.ru.md">Русский</a> ·
-  <a href="./docs/README.es.md">Español</a> ·
-  <a href="./docs/README.zh-CN.md">简体中文</a>
-</p>
-
 ## Overview
 
-OVD HIGHWAY is a multi-protocol system for collecting and AI-qualifying leads from multiple sources — **Telegram (MTProto)**, **Reddit (OAuth2)**, **HeadHunter API**, and **RSS/Atom feeds** — paired with a real-time high-density `100vh` telemetry workbench.
+OVD HIGHWAY collects and qualifies leads from **Telegram (MTProto)**, **Reddit (OAuth2)**, **HeadHunter API**, and **RSS/Atom feeds**, paired with a WebSocket-backed React operator dashboard.
 
-It is designed around a **zero-blocking pipeline**: ingestion connectors never stall on downstream processing, failed LLM calls are dead-lettered and retried, and every qualified lead is persisted and streamed to the operator UI over WebSockets.
+It uses a decoupled, non-blocking pipeline: ingestion connectors do not stall on downstream LLM calls, failed LLM requests are sent to a dead-letter queue for retry, and qualified leads are persisted to PostgreSQL and streamed to the UI over WebSockets.
 
 ![OVD Highway Preview](./docs/preview.png)
 
@@ -36,12 +29,12 @@ See the full diagram in [`docs/architecture.svg`](./docs/architecture.svg).
 
 ## Core Engineering Highlights
 
-- **Zero-Blocking Backpressure** — buffered Go channels decouple connectors from the LLM lane; slow consumers never block ingestion.
+- **Decoupled Backpressure** — buffered Go channels separate ingestion connectors from the LLM lane so slow consumers do not block ingestion.
 - **Official API Protocols** — clean `net/http` clients only: Reddit `client_credentials` OAuth2 with cached token refresh, HeadHunter direct-ISP routing (`Proxy: nil`) with official `HH-User-Agent` headers. No browser spoofing.
 - **Circuit Breaker** (`internal/pkg/breaker`) — `Closed → Open → HalfOpen` state machine with single-probe admission and stale-request protection, safe under `-race`.
-- **Pre-LLM Filter** (`internal/pipeline`) — deterministic, allocation-light keyword gate that drops spam/low-value signals before they burn OpenRouter tokens.
+- **Pre-LLM Filter** (`internal/pipeline`) — deterministic keyword gate that drops spam and low-value signals before they consume LLM tokens.
 - **Dead Letter Queue** (`internal/pipeline/dlq` + `migrations/`) — PostgreSQL-backed archive for LLM failures (429/5xx) with `dedupe_key` idempotency and Redis rollback so signals are re-ingested, never silently lost.
-- **Real-time Telemetry** — WebSocket hub broadcasting leads to a high-density `100vh` telemetry workbench (React 19 + TypeScript).
+- **Live Dashboard Updates** — WebSocket hub streaming qualified leads to the React 19 + TypeScript operator UI.
 
 ## Repository Structure
 
@@ -61,7 +54,7 @@ ovd-highway/
 │   └── domain/          # Shared types (RawSignal, QualifiedLead)
 ├── migrations/          # SQL migrations (dead_letter_signals, ...)
 ├── ui/                  # React 19 + Vite + Tailwind dashboard
-├── docs/                # Localized READMEs + architecture diagram
+├── docs/                # Architecture, deployment, observability, and runbook docs
 └── .github/workflows/   # CI: race-detector tests, linux build, ui build
 ```
 
@@ -110,20 +103,27 @@ The engine exposes two unauthenticated probe endpoints on the same HTTP server a
 
 - **Control Plane auth** — all `/api/v1/*` routes and the `/ws` upgrade require `Authorization: Bearer <ADMIN_API_TOKEN>` (WebSocket clients pass it as `?token=`; missing/invalid tokens get `401`, and WS closes with code `4401`). Comparison is constant-time. Leave `ADMIN_API_TOKEN` empty only for local development — never in production.
 - **Unauthenticated endpoints** — `/healthz`, `/readyz`, and `/metrics` are intentionally public for probes and scraping.
-- **LLM qualifier** — `LLM_API_KEY` is required; `LLM_BASE_URL` switches from the default OpenRouter endpoint to any OpenAI-compatible API (e.g. `https://api.claudehub.fun/v1`), and `LLM_MODEL` overrides the default model slug.
+- **LLM qualifier** — `LLM_API_KEY` is required; `LLM_BASE_URL` switches from the default OpenRouter endpoint to any OpenAI-compatible API, and `LLM_MODEL` overrides the default model slug.
 - **HTTP server** — `WS_ADDR` sets the listen address (default `:8080`); `WS_ALLOWED_ORIGINS` extends the WebSocket origin allowlist beyond localhost.
 - **Secrets** — copy `.env.example` to `.env` and fill in real values; `.env`, `session.json`, and `*.session` are git-ignored and must never be committed.
 
+## Documentation
+
+- [Architecture](./docs/architecture.md) — pipeline stages, connectors, deduplication, and DLQ
+- [Deployment](./docs/deployment.md) — local, Docker, and production setup
+- [Observability](./docs/observability.md) — metrics, health probes, and logging
+- [Runbook](./docs/runbook.md) — restarts, DLQ inspection, and credential rotation
+
 ## License
 
-This project is licensed under the [MIT License](./LICENSE) — © 2026 Maxim Kadochnikov.
+This project is licensed under the [MIT License](./LICENSE) — © 2026 Maxim (melaven).
 
 ## Author
 
-**Maxim Kadochnikov (Melaven)** — Full-Stack & Infrastructure Engineer
+**Maxim (melaven)** — Full-Stack & Infrastructure Engineer
 
--  Website: https://melaven-dev.vercel.app/
+- Website: https://melaven-dev.vercel.app/
 - GitHub: https://github.com/melaven
-- 𝕏: https://x.com
--  Discord: `@melaven`
--  Email: work.melaven@gmail.com
+- 𝕏: https://x.com/melaven3i
+- Discord: `@melaven`
+- Email: work.melaven@gmail.com
