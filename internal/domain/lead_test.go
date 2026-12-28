@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+var fixedLeadTestTime = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
 func TestValidLeadStatus(t *testing.T) {
 	tests := []struct {
 		name string
@@ -45,7 +47,7 @@ func TestLeadStatusConstants(t *testing.T) {
 }
 
 func TestRawSignalJSONRoundTrip(t *testing.T) {
-	now := time.Now().UTC().Truncate(time.Second)
+	now := fixedLeadTestTime
 	in := RawSignal{
 		ID:         "sig-1",
 		Source:     "hh",
@@ -71,7 +73,7 @@ func TestRawSignalJSONRoundTrip(t *testing.T) {
 }
 
 func TestRawSignalBudgetOmittedWhenEmpty(t *testing.T) {
-	data, err := json.Marshal(RawSignal{ID: "s", Source: "x", Text: "t", ReceivedAt: time.Now(), JobType: "freelance"})
+	data, err := json.Marshal(RawSignal{ID: "s", Source: "x", Text: "t", ReceivedAt: fixedLeadTestTime, JobType: "freelance"})
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -107,7 +109,7 @@ func TestQualificationJSONShape(t *testing.T) {
 }
 
 func TestQualifiedLeadJSONRoundTrip(t *testing.T) {
-	now := time.Now().UTC().Truncate(time.Second)
+	now := fixedLeadTestTime
 	in := QualifiedLead{
 		Signal: RawSignal{
 			ID: "sig-9", Source: "reddit", URL: "https://reddit.com/x",
@@ -142,9 +144,9 @@ func TestQualifiedLeadJSONRoundTrip(t *testing.T) {
 
 func TestQualifiedLeadStatusOmittedWhenEmpty(t *testing.T) {
 	data, err := json.Marshal(QualifiedLead{
-		Signal:        RawSignal{ID: "s", ReceivedAt: time.Now(), JobType: "freelance"},
+		Signal:        RawSignal{ID: "s", ReceivedAt: fixedLeadTestTime, JobType: "freelance"},
 		Qualification: Qualification{},
-		QualifiedAt:   time.Now(),
+		QualifiedAt:   fixedLeadTestTime,
 		JobType:       "freelance",
 	})
 	if err != nil {
