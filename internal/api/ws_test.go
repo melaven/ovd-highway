@@ -223,7 +223,7 @@ func TestHubBroadcastUnmarshalableValueIsSkipped(t *testing.T) {
 func TestServeWSDeliversBroadcastOverWebSocket(t *testing.T) {
 	h, _ := startHub(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ServeWS(h, w, r)
+		h.ServeWS(w, r)
 	}))
 	defer srv.Close()
 
@@ -271,7 +271,7 @@ func TestServeWSRejectsPlainHTTP(t *testing.T) {
 	h, _ := startHub(t)
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
 	rec := httptest.NewRecorder()
-	ServeWS(h, rec, req)
+	h.ServeWS(rec, req)
 	if rec.Code == http.StatusSwitchingProtocols {
 		t.Fatal("plain HTTP request was upgraded")
 	}
@@ -292,7 +292,7 @@ func TestServeWSRejectsClientAfterHubShutdown(t *testing.T) {
 	<-done
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ServeWS(h, w, r)
+		h.ServeWS(w, r)
 	}))
 	defer srv.Close()
 

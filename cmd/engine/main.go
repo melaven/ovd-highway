@@ -336,7 +336,7 @@ func run() error {
 			api.RejectWSAuth(w, r, log)
 			return
 		}
-		api.ServeWS(wsHub, w, r)
+		wsHub.ServeWS(w, r)
 	})
 	mux.Handle("/api/v1/", api.BearerAuth(adminToken)(cpHandler.Routes()))
 	// SPA fallback: any unmatched GET serves the embedded Control Plane
