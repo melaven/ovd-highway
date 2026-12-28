@@ -11,6 +11,14 @@ import (
 
 var errBoom = errors.New("boom")
 
+var fixedBreakerTime = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
+func newTestClock() (*atomic.Int64, func() time.Time) {
+	var now atomic.Int64
+	now.Store(fixedBreakerTime.UnixNano())
+	return &now, func() time.Time { return time.Unix(0, now.Load()) }
+}
+
 func failFunc() func() error {
 	return func() error { return errBoom }
 }
@@ -63,9 +71,7 @@ func TestSuccessResetsFailureCount(t *testing.T) {
 }
 
 func TestOpenToHalfOpenToClosed(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{
 		FailureThreshold: 2,
@@ -95,9 +101,7 @@ func TestOpenToHalfOpenToClosed(t *testing.T) {
 }
 
 func TestHalfOpenProbeFailureReopens(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{
 		FailureThreshold: 1,
@@ -125,9 +129,7 @@ func TestHalfOpenProbeFailureReopens(t *testing.T) {
 }
 
 func TestHalfOpenAllowsSingleProbe(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{
 		FailureThreshold: 1,
@@ -159,9 +161,7 @@ func TestHalfOpenAllowsSingleProbe(t *testing.T) {
 }
 
 func TestStaleRequestDoesNotResolveHalfOpen(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{
 		FailureThreshold: 1,
@@ -245,9 +245,7 @@ func TestPanicCountsAsFailure(t *testing.T) {
 // While the half-open probe is blocked inside req, State must report
 // HalfOpen — the transition is only observable during the probe window.
 func TestOpenToHalfOpenStateVisible(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{FailureThreshold: 1, Cooldown: time.Second, Now: clock})
 	b.Execute(failFunc())
@@ -279,9 +277,7 @@ func TestOpenToHalfOpenStateVisible(t *testing.T) {
 // The cooldown check is `now.Sub(openedAt) < cooldown`: exactly at the
 // boundary the probe must be admitted, one nanosecond earlier it must not.
 func TestCooldownBoundaryExact(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{FailureThreshold: 1, Cooldown: 10 * time.Second, Now: clock})
 	openedAt := now.Load()
@@ -306,9 +302,7 @@ func TestCooldownBoundaryExact(t *testing.T) {
 // Zero-value Options must fall back to the documented defaults:
 // FailureThreshold 5 and Cooldown 60s.
 func TestDefaultOptionsBehavior(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{Now: clock})
 
@@ -340,9 +334,7 @@ func TestDefaultOptionsBehavior(t *testing.T) {
 // A failed probe reopens the circuit; after a second cooldown a new
 // probe must be able to close it again — recovery is repeatable.
 func TestReopenRecoveryCycle(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{FailureThreshold: 1, Cooldown: 10 * time.Second, Now: clock})
 
@@ -372,9 +364,7 @@ func TestReopenRecoveryCycle(t *testing.T) {
 // advances and readers poll State/ConsecutiveFailures. Assertions are
 // limited to invariants that must hold regardless of scheduling.
 func TestConcurrentStressMixed(t *testing.T) {
-	var now atomic.Int64
-	now.Store(time.Now().UnixNano())
-	clock := func() time.Time { return time.Unix(0, now.Load()) }
+	now, clock := newTestClock()
 
 	b := New(Options{
 		FailureThreshold: 3,

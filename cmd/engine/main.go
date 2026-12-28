@@ -264,8 +264,6 @@ func run() error {
 		sourceManager.Shutdown()
 		return nil
 	})
-	cpHandler := controlplane.NewHandler(repo, repo, settingsStore, sourceManager, log)
-
 	// dispatchLead persists and broadcasts a qualified lead. Shared by
 	// the live leadStream consumer and the DLQ retry worker.
 	dispatchLead := func(lead domain.QualifiedLead) error {
@@ -292,7 +290,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("dlq retry store: %w", err)
 	}
-	cpHandler.SetDLQAdmin(retryStore)
+	cpHandler := controlplane.NewHandler(repo, repo, settingsStore, sourceManager, retryStore, log)
 	dlqWorker, err := dlq.NewWorker(retryStore, func(ctx context.Context, rec dlq.RetryRecord) error {
 		var sig domain.RawSignal
 		if err := json.Unmarshal(rec.Payload, &sig); err != nil {
@@ -336,7 +334,7 @@ func run() error {
 			api.RejectWSAuth(w, r, log)
 			return
 		}
-		api.ServeWS(wsHub, w, r)
+		wsHub.ServeWS(w, r)
 	})
 	mux.Handle("/api/v1/", api.BearerAuth(adminToken)(cpHandler.Routes()))
 	// SPA fallback: any unmatched GET serves the embedded Control Plane

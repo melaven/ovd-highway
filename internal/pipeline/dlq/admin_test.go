@@ -25,7 +25,7 @@ func newMockStore(t *testing.T) (*PostgresRetryStore, sqlmock.Sqlmock) {
 
 func TestListReturnsItems(t *testing.T) {
 	store, mock := newMockStore(t)
-	now := time.Now()
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM dead_letter_signals`)).
 		WithArgs(50, dlqPreviewLen).

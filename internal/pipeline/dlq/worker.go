@@ -114,6 +114,8 @@ type WorkerOptions struct {
 	BaseBackoff time.Duration
 	// MaxBackoff caps the computed delay. Default: 1h.
 	MaxBackoff time.Duration
+	// Now returns the current time. Default: time.Now.
+	Now func() time.Time
 }
 
 // Worker polls due dead-letter rows and reprocesses them.
@@ -143,6 +145,9 @@ func NewWorker(store RetryStore, processor Processor, opts WorkerOptions, log *s
 	if opts.MaxBackoff <= 0 {
 		opts.MaxBackoff = time.Hour
 	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 	return &Worker{store: store, processor: processor, opts: opts, log: log.With("component", "dlq_worker")}, nil
 }
 
@@ -163,7 +168,7 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 func (w *Worker) processBatch(ctx context.Context) {
-	records, err := w.store.FetchDue(ctx, time.Now(), w.opts.MaxRetries, w.opts.BatchSize)
+	records, err := w.store.FetchDue(ctx, w.opts.Now(), w.opts.MaxRetries, w.opts.BatchSize)
 	if err != nil {
 		if ctx.Err() == nil {
 			w.log.Error("fetch due dead letters failed", "err", err)
@@ -217,5 +222,5 @@ func (w *Worker) nextRetryAt(retryCount int) time.Time {
 		delay = w.opts.MaxBackoff
 	}
 	jitter := time.Duration(rand.Int64N(int64(w.opts.BaseBackoff)))
-	return time.Now().Add(delay + jitter)
+	return w.opts.Now().Add(delay + jitter)
 }

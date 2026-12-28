@@ -144,9 +144,11 @@ func TestHandleMessageAlbumDedup(t *testing.T) {
 	}
 }
 
+var fixedOnrampTime = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
 func TestGroupedSeenCacheTTL(t *testing.T) {
 	c := newGroupedSeenCache(50*time.Millisecond, 8)
-	now := time.Now()
+	now := fixedOnrampTime
 
 	if c.checkAndRecord(1, now) {
 		t.Fatal("first record should return false")
@@ -161,7 +163,7 @@ func TestGroupedSeenCacheTTL(t *testing.T) {
 
 func TestGroupedSeenCacheBounded(t *testing.T) {
 	c := newGroupedSeenCache(time.Hour, 4)
-	now := time.Now()
+	now := fixedOnrampTime
 	for i := int64(0); i < 10; i++ {
 		c.checkAndRecord(i, now)
 	}
@@ -224,7 +226,7 @@ func TestGroupedSeenCacheConcurrent(t *testing.T) {
 		seen bool
 	}
 	results := make(chan result, goroutines*(overlapGids+uniquePerGid))
-	now := time.Now()
+	now := fixedOnrampTime
 
 	var wg sync.WaitGroup
 	for g := 0; g < goroutines; g++ {

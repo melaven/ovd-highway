@@ -30,7 +30,9 @@ type Handler struct {
 	log      *slog.Logger
 }
 
-func NewHandler(repo SourceRepo, leads LeadRepo, settings *SettingsStore, manager *SourceManager, log *slog.Logger) *Handler {
+// NewHandler constructs the Control Plane REST handler. When dlq is nil, the
+// /dlq endpoints answer 503.
+func NewHandler(repo SourceRepo, leads LeadRepo, settings *SettingsStore, manager *SourceManager, dlq DLQAdmin, log *slog.Logger) *Handler {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -39,14 +41,9 @@ func NewHandler(repo SourceRepo, leads LeadRepo, settings *SettingsStore, manage
 		leads:    leads,
 		settings: settings,
 		manager:  manager,
+		dlq:      dlq,
 		log:      log.With("component", "controlplane_api"),
 	}
-}
-
-// SetDLQAdmin wires the dead-letter queue store. When unset, the /dlq
-// endpoints answer 503.
-func (h *Handler) SetDLQAdmin(d DLQAdmin) {
-	h.dlq = d
 }
 
 // Routes returns a mux with the full /api/v1 route table.

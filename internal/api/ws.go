@@ -114,29 +114,29 @@ func (h *Hub) closeAll() {
 }
 
 // ServeWS upgrades the HTTP connection and pumps messages for one client.
-func ServeWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
+func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		hub.log.Warn("ws upgrade failed", "err", err)
+		h.log.Warn("ws upgrade failed", "err", err)
 		return
 	}
 
 	leads, err := store.GetRecentLeads(r.Context(), 50)
 	if err != nil {
-		hub.log.Error("ws initial history load failed", "err", err)
+		h.log.Error("ws initial history load failed", "err", err)
 	} else if err := conn.WriteJSON(map[string]any{
 		"type":    "init",
 		"payload": leads,
 	}); err != nil {
-		hub.log.Warn("ws initial history write failed", "err", err)
+		h.log.Warn("ws initial history write failed", "err", err)
 		if closeErr := conn.Close(); closeErr != nil {
-			hub.log.Warn("ws close after initial write failure failed", "err", closeErr)
+			h.log.Warn("ws close after initial write failure failed", "err", closeErr)
 		}
 		return
 	}
 
 	c := &wsClient{
-		hub:  hub,
+		hub:  h,
 		conn: conn,
 		send: make(chan []byte, sendBufSize),
 	}
@@ -145,10 +145,10 @@ func ServeWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	// receiving, so a client can never be queued for a hub that already shut
 	// down. After shutdown, done is closed and we reject the connection.
 	select {
-	case hub.register <- c:
-	case <-hub.done:
+	case h.register <- c:
+	case <-h.done:
 		if err := conn.Close(); err != nil {
-			hub.log.Warn("ws close after hub shutdown failed", "err", err)
+			h.log.Warn("ws close after hub shutdown failed", "err", err)
 		}
 		return
 	}

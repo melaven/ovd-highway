@@ -13,6 +13,10 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
+var fixedDLQTime = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
+func fixedDLQClock() time.Time { return fixedDLQTime }
+
 type fakeRetryStore struct {
 	mu             sync.Mutex
 	due            []RetryRecord
@@ -130,14 +134,13 @@ func TestWorkerResolvesSuccessfulRecord(t *testing.T) {
 }
 
 func TestWorkerSchedulesRetryWithBackoff(t *testing.T) {
-	before := time.Now()
 	store := &fakeRetryStore{
 		due:      []RetryRecord{{ID: "r2", RetryCount: 2}},
 		failedCh: make(chan failCall, 1),
 	}
 	w, err := NewWorker(store, func(ctx context.Context, rec RetryRecord) error {
 		return errors.New("llm still 429")
-	}, WorkerOptions{Interval: time.Hour, BatchSize: 5, MaxRetries: 5, BaseBackoff: time.Minute, MaxBackoff: time.Hour}, testLogger())
+	}, WorkerOptions{Interval: time.Hour, BatchSize: 5, MaxRetries: 5, BaseBackoff: time.Minute, MaxBackoff: time.Hour, Now: fixedDLQClock}, testLogger())
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
@@ -167,8 +170,8 @@ func TestWorkerSchedulesRetryWithBackoff(t *testing.T) {
 	// base(1m) * 2^2 = 4m + jitter[0,1m) => between 4m and 5m
 	minDelay := 4 * time.Minute
 	maxDelay := 5 * time.Minute
-	if fc.next.Before(before.Add(minDelay)) || fc.next.After(time.Now().Add(maxDelay)) {
-		t.Errorf("next_retry_at = %v, want ~%v..%v from now", fc.next, minDelay, maxDelay)
+	if fc.next.Before(fixedDLQTime.Add(minDelay)) || !fc.next.Before(fixedDLQTime.Add(maxDelay)) {
+		t.Errorf("next_retry_at = %v, want in [%v, %v)", fc.next, fixedDLQTime.Add(minDelay), fixedDLQTime.Add(maxDelay))
 	}
 }
 
@@ -227,19 +230,18 @@ func TestNewWorkerAppliesDefaults(t *testing.T) {
 
 func TestWorkerNextRetryAtCapsAtMaxBackoff(t *testing.T) {
 	w, err := NewWorker(&fakeRetryStore{}, func(ctx context.Context, rec RetryRecord) error { return nil },
-		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: 10 * time.Minute}, testLogger())
+		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: 10 * time.Minute, Now: fixedDLQClock}, testLogger())
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
 
-	before := time.Now()
 	// retryCount 20 -> shift capped at 10 -> 1m<<10 overflows past MaxBackoff.
 	next := w.nextRetryAt(20)
 	maxDelay := 10*time.Minute + time.Minute // MaxBackoff + max jitter (BaseBackoff)
-	if next.After(before.Add(maxDelay)) {
-		t.Errorf("nextRetryAt(20) = %v, exceeds MaxBackoff+jitter bound %v", next, maxDelay)
+	if !next.Before(fixedDLQTime.Add(maxDelay)) {
+		t.Errorf("nextRetryAt(20) = %v, exceeds MaxBackoff+jitter bound %v", next, fixedDLQTime.Add(maxDelay))
 	}
-	if next.Before(before.Add(10 * time.Minute)) {
+	if next.Before(fixedDLQTime.Add(10 * time.Minute)) {
 		t.Errorf("nextRetryAt(20) = %v, want at least MaxBackoff out", next)
 	}
 }
@@ -390,7 +392,7 @@ func TestWorkerMaxRetriesBoundary(t *testing.T) {
 
 func TestWorkerNextRetryAtBackoffCurve(t *testing.T) {
 	w, err := NewWorker(&fakeRetryStore{}, func(ctx context.Context, rec RetryRecord) error { return nil },
-		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour}, testLogger())
+		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour, Now: fixedDLQClock}, testLogger())
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
@@ -404,12 +406,11 @@ func TestWorkerNextRetryAtBackoffCurve(t *testing.T) {
 		{2, 4 * time.Minute},
 		{3, 8 * time.Minute},
 	} {
-		before := time.Now()
 		next := w.nextRetryAt(tt.retryCount)
-		lower := before.Add(tt.base)
-		upper := time.Now().Add(tt.base + time.Minute) // base<<n + max jitter (BaseBackoff)
-		if next.Before(lower) || next.After(upper) {
-			t.Errorf("nextRetryAt(%d) = %v, want in [%v, %v]", tt.retryCount, next, lower, upper)
+		lower := fixedDLQTime.Add(tt.base)
+		upper := fixedDLQTime.Add(tt.base + time.Minute) // base<<n + max jitter (BaseBackoff)
+		if next.Before(lower) || !next.Before(upper) {
+			t.Errorf("nextRetryAt(%d) = %v, want in [%v, %v)", tt.retryCount, next, lower, upper)
 		}
 	}
 }
@@ -418,16 +419,15 @@ func TestWorkerNextRetryAtBackoffCurve(t *testing.T) {
 // instead of panicking on a negative shift.
 func TestWorkerNextRetryAtNegativeRetryCount(t *testing.T) {
 	w, err := NewWorker(&fakeRetryStore{}, func(ctx context.Context, rec RetryRecord) error { return nil },
-		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour}, testLogger())
+		WorkerOptions{BaseBackoff: time.Minute, MaxBackoff: time.Hour, Now: fixedDLQClock}, testLogger())
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
 
 	for _, rc := range []int{-1, -100} {
-		before := time.Now()
 		next := w.nextRetryAt(rc)
-		if next.Before(before.Add(time.Minute)) || next.After(time.Now().Add(2*time.Minute)) {
-			t.Errorf("nextRetryAt(%d) = %v, want ~1m..2m out (base + jitter)", rc, next)
+		if next.Before(fixedDLQTime.Add(time.Minute)) || !next.Before(fixedDLQTime.Add(2*time.Minute)) {
+			t.Errorf("nextRetryAt(%d) = %v, want in [%v, %v) (base + jitter)", rc, next, fixedDLQTime.Add(time.Minute), fixedDLQTime.Add(2*time.Minute))
 		}
 	}
 }
@@ -526,7 +526,7 @@ func TestNewWorkerRejectsNegativeOptions(t *testing.T) {
 
 func TestPostgresRetryStoreFetchDueResolveFail(t *testing.T) {
 	store, mock := newMockStore(t)
-	now := time.Now()
+	now := fixedDLQTime
 
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM dead_letter_signals`)).
 		WithArgs(sqlmock.AnyArg(), 5, 10).
