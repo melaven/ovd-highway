@@ -36,8 +36,7 @@ func (f *fakeDLQAdmin) RetryAll(context.Context) (int64, error) {
 }
 
 func TestListDLQReturnsCountAndItems(t *testing.T) {
-	env := newTestEnv(t)
-	env.handler.SetDLQAdmin(&fakeDLQAdmin{
+	env := newTestEnvWithDLQ(t, &fakeDLQAdmin{
 		count: 2,
 		items: []dlq.DLQItem{
 			{ID: "a", Source: "telegram_mtproto", Error: "llm http status 503", Attempts: 1, CreatedAt: time.Now(), PayloadPreview: "{...}"},
@@ -77,9 +76,8 @@ func TestListDLQLimitParam(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := newTestEnv(t)
 			admin := &fakeDLQAdmin{}
-			env.handler.SetDLQAdmin(admin)
+			env := newTestEnvWithDLQ(t, admin)
 
 			rec := do(t, env, http.MethodGet, tt.path, "")
 			if rec.Code != http.StatusOK {
@@ -93,8 +91,7 @@ func TestListDLQLimitParam(t *testing.T) {
 }
 
 func TestListDLQEmptyReturnsEmptyArray(t *testing.T) {
-	env := newTestEnv(t)
-	env.handler.SetDLQAdmin(&fakeDLQAdmin{count: 0, items: nil})
+	env := newTestEnvWithDLQ(t, &fakeDLQAdmin{count: 0, items: nil})
 
 	rec := do(t, env, http.MethodGet, "/api/v1/dlq", "")
 	if rec.Code != http.StatusOK {
@@ -106,8 +103,7 @@ func TestListDLQEmptyReturnsEmptyArray(t *testing.T) {
 }
 
 func TestRetryDLQQueuesRows(t *testing.T) {
-	env := newTestEnv(t)
-	env.handler.SetDLQAdmin(&fakeDLQAdmin{queued: 7})
+	env := newTestEnvWithDLQ(t, &fakeDLQAdmin{queued: 7})
 
 	rec := do(t, env, http.MethodPost, "/api/v1/dlq/retry", "")
 	if rec.Code != http.StatusOK {
@@ -137,8 +133,7 @@ func TestDLQEndpointsUnavailableWithoutStore(t *testing.T) {
 }
 
 func TestDLQEndpointsRejectWithoutToken(t *testing.T) {
-	env := newTestEnv(t)
-	env.handler.SetDLQAdmin(&fakeDLQAdmin{})
+	env := newTestEnvWithDLQ(t, &fakeDLQAdmin{})
 
 	// Mount the same way production does: behind BearerAuth.
 	wrapped := api.BearerAuth("secret")(env.handler.Routes())

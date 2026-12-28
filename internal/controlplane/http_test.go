@@ -21,6 +21,11 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newTestEnvWithDLQ(t, nil)
+}
+
+func newTestEnvWithDLQ(t *testing.T, dlq DLQAdmin) *testEnv {
+	t.Helper()
 	repo := newFakeRepo()
 	factory := &fakeFactory{}
 	out := make(chan domain.RawSignal, 8)
@@ -30,7 +35,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		SystemPrompt: "default prompt",
 		MinScore:     70,
 	}, discardLog())
-	h := NewHandler(repo, repo, settings, mgr, discardLog())
+	h := NewHandler(repo, repo, settings, mgr, dlq, discardLog())
 	t.Cleanup(func() {
 		mgr.Shutdown()
 		cancel()
