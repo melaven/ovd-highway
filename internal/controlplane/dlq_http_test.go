@@ -36,11 +36,12 @@ func (f *fakeDLQAdmin) RetryAll(context.Context) (int64, error) {
 }
 
 func TestListDLQReturnsCountAndItems(t *testing.T) {
+	fixedAt := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	env := newTestEnvWithDLQ(t, &fakeDLQAdmin{
 		count: 2,
 		items: []dlq.DLQItem{
-			{ID: "a", Source: "telegram_mtproto", Error: "llm http status 503", Attempts: 1, CreatedAt: time.Now(), PayloadPreview: "{...}"},
-			{ID: "b", Source: "reddit", Error: "timeout", Attempts: 0, CreatedAt: time.Now()},
+			{ID: "a", Source: "telegram_mtproto", Error: "llm http status 503", Attempts: 1, CreatedAt: fixedAt, PayloadPreview: "{...}"},
+			{ID: "b", Source: "reddit", Error: "timeout", Attempts: 0, CreatedAt: fixedAt.Add(-time.Minute)},
 		},
 	})
 
