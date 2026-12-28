@@ -243,7 +243,7 @@ func TestGetRecentLeadsRows(t *testing.T) {
 	sqlDB, mock := newSQLMockDB(t)
 	withPackageDB(t, sqlDB)
 
-	createdAt := time.Now().UTC().Truncate(time.Second)
+	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM highway_leads`)).
 		WithArgs(10).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "track", "source", "score", "tech_stack", "payload", "created_at", "status"}).
