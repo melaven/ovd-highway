@@ -16,10 +16,10 @@ func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+func fixedMockClock() time.Time { return fixedOnrampTime }
+
 func fastMock() *MockSource {
-	m := NewMockSource(testLogger())
-	m.interval = time.Millisecond
-	return m
+	return newMockSource(testLogger(), time.Millisecond, fixedMockClock)
 }
 
 func TestMockSourceName(t *testing.T) {
@@ -34,7 +34,9 @@ func TestMockSourceEmitsFirstSignalImmediately(t *testing.T) {
 	defer cancel()
 
 	done := make(chan error, 1)
-	go func() { done <- NewMockSource(testLogger()).Start(ctx, out) }()
+	go func() {
+		done <- newMockSource(testLogger(), 20*time.Second, fixedMockClock).Start(ctx, out)
+	}()
 
 	select {
 	case sig := <-out:
@@ -172,7 +174,7 @@ func assertMockSignal(t *testing.T, sig domain.RawSignal, wantSource, wantJobTyp
 	if sig.ReceivedAt.IsZero() {
 		t.Fatal("signal ReceivedAt is zero")
 	}
-	if time.Since(sig.ReceivedAt) > time.Minute {
-		t.Fatalf("signal ReceivedAt %v is stale", sig.ReceivedAt)
+	if !sig.ReceivedAt.Equal(fixedOnrampTime) {
+		t.Fatalf("signal ReceivedAt = %v, want %v", sig.ReceivedAt, fixedOnrampTime)
 	}
 }

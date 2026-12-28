@@ -15,12 +15,21 @@ import (
 type MockSource struct {
 	log      *slog.Logger
 	interval time.Duration
+	now      func() time.Time
 }
 
 func NewMockSource(log *slog.Logger) *MockSource {
+	return newMockSource(log, 20*time.Second, time.Now)
+}
+
+func newMockSource(log *slog.Logger, interval time.Duration, now func() time.Time) *MockSource {
+	if now == nil {
+		now = time.Now
+	}
 	return &MockSource{
 		log:      log.With("component", "mock_onramp"),
-		interval: 20 * time.Second,
+		interval: interval,
+		now:      now,
 	}
 }
 
@@ -37,13 +46,14 @@ func (m *MockSource) Start(ctx context.Context, out chan<- domain.RawSignal) err
 		return nil
 	}
 
+	receivedAt := m.now().UTC()
 	signals := []domain.RawSignal{
 		{
 			ID:         uuid.NewString(),
 			Source:     "mock_freelance",
 			URL:        "https://example.com/gigs/1",
 			Text:       "Нужен Senior Go-разработчик на проект: миграция пайплайна обработки заказов на Go + PostgreSQL, дедупликация, REST API для CRM. Удаленно, проектная занятость 2-3 месяца.",
-			ReceivedAt: time.Now().UTC(),
+			ReceivedAt: receivedAt,
 			JobType:    "freelance",
 		},
 		{
@@ -51,7 +61,7 @@ func (m *MockSource) Start(ctx context.Context, out chan<- domain.RawSignal) err
 			Source:     "mock_vacancy",
 			URL:        "https://example.com/jobs/2",
 			Text:       "Вакансия: Middle/Senior Go Developer, полная занятость, удаленно. Стек: Go, PostgreSQL, Docker. Гибкий график, оформление по ТК.",
-			ReceivedAt: time.Now().UTC(),
+			ReceivedAt: receivedAt,
 			JobType:    "vacancy",
 		},
 		{
@@ -59,7 +69,7 @@ func (m *MockSource) Start(ctx context.Context, out chan<- domain.RawSignal) err
 			Source:     "mock_freelance",
 			URL:        "https://example.com/gigs/3",
 			Text:       "Сделать парсер Telegram-каналов на Go с MTProto, фильтрацией спама и выгрузкой в Google Sheets. Разовый проект, бюджет обсуждается.",
-			ReceivedAt: time.Now().UTC(),
+			ReceivedAt: receivedAt,
 			JobType:    "freelance",
 		},
 	}
